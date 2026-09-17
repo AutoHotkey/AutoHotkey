@@ -24,6 +24,8 @@ GNU General Public License for more details.
 #include "qmath.h" // for qmathLog()
 #include "script_func_impl.h"
 
+#ifdef CONFIG_GUI
+
 
 // Gui methods use this macro either if they require the Gui to have a window,
 // or if they aren't safe to use after Dispose() is called.
@@ -47,7 +49,17 @@ GuiControls GuiControlType::ConvertTypeName(LPCTSTR aTypeName)
 {
 	for (int i = 1; i < _countof(sTypeNames); ++i) // Start at 1 because 0 is GUI_CONTROL_INVALID.
 		if (!_tcsicmp(aTypeName, sTypeNames[i]))
+		{
+#ifndef CONFIG_GUI_ACTIVEX
+			if (i == GUI_CONTROL_ACTIVEX) // ActiveX stripped (or COM absent).
+				break;
+#endif
+#ifndef CONFIG_GUI_ADV
+			if (i == GUI_CONTROL_LISTVIEW || i == GUI_CONTROL_TREEVIEW || i == GUI_CONTROL_STATUSBAR)
+				break; // Advanced controls stripped from this build.
+#endif
 			return (GuiControls)i;
+		}
 	if (!_tcsicmp(aTypeName, _T("DropDownList"))) return GUI_CONTROL_DROPDOWNLIST;
 	if (!_tcsicmp(aTypeName, _T("Picture"))) return GUI_CONTROL_PIC;
 	return GUI_CONTROL_INVALID;
@@ -205,7 +217,9 @@ ObjectMemberMd GuiType::sMembers[] =
 	md_member(GuiType, __New, CALL, (In_Opt, String, Options), (In_Opt, String, Title), (In_Opt, Object, EventObj)),
 	
 	md_member(GuiType, Add, CALL, (In, String, ControlType), (In_Opt, String, Options), (In_Opt, Variant, Content), (Ret, Object, RetVal)),
+#ifdef CONFIG_GUI_ACTIVEX
 	md_member(GuiType, AddActiveX, CALL, (In_Opt, String, Options), (In_Opt, Variant, Content), (Ret, Object, RetVal)),
+#endif
 	md_member(GuiType, AddButton, CALL, (In_Opt, String, Options), (In_Opt, Variant, Content), (Ret, Object, RetVal)),
 	md_member(GuiType, AddCheckBox, CALL, (In_Opt, String, Options), (In_Opt, Variant, Content), (Ret, Object, RetVal)),
 	md_member(GuiType, AddComboBox, CALL, (In_Opt, String, Options), (In_Opt, Variant, Content), (Ret, Object, RetVal)),
@@ -590,6 +604,7 @@ ObjectMemberMd GuiControlType::sMembersDate[] =
 #define FUN1(name, minp, maxp, bif) Object_Member(name, bif, 0, IT_CALL, minp, maxp)
 #define FUNn(name, minp, maxp, bif, cat) Object_Member(name, bif, FID_##cat##_##name, IT_CALL, minp, maxp)
 
+#ifdef CONFIG_GUI_ADV
 ObjectMemberMd GuiControlType::sMembersLV[] =
 {
 	md_member_x(GuiControlType, GetNext, LV_GetNext, CALL, (In_Opt, Int32, StartIndex), (In_Opt, String, RowType), (Ret, Int32, RetVal)),
@@ -627,6 +642,7 @@ ObjectMemberMd GuiControlType::sMembersSB[] =
 	md_member_x(GuiControlType, SetParts, SB_SetParts, CALL, (In, Params, Filename), (Ret, UInt32, RetVal)),
 	md_member_x(GuiControlType, SetText, SB_SetText, CALL, (In, String, NewText), (In_Opt, UInt32, PartNumber), (In_Opt, UInt32, Style))
 };
+#endif // CONFIG_GUI_ADV
 
 #undef FUN1
 #undef FUNn
@@ -652,6 +668,14 @@ void GuiControlType::DefineControlClasses()
 	{
 		if (i == GUI_CONTROL_TAB2 || i == GUI_CONTROL_TAB3)
 			continue;
+#ifndef CONFIG_GUI_ACTIVEX
+		if (i == GUI_CONTROL_ACTIVEX)
+			continue;
+#endif
+#ifndef CONFIG_GUI_ADV
+		if (i == GUI_CONTROL_LISTVIEW || i == GUI_CONTROL_TREEVIEW || i == GUI_CONTROL_STATUSBAR)
+			continue; // Advanced controls stripped from this build.
+#endif
 
 		// Determine base prototype and control-type-specific members.
 		Object *base_proto = sPrototype, *base_class = ctrl_class;
@@ -664,9 +688,11 @@ void GuiControlType::DefineControlClasses()
 		case GUI_CONTROL_COMBOBOX:
 		case GUI_CONTROL_LISTBOX: base_proto = sPrototypeList; base_class = list_class; break;
 		case GUI_CONTROL_DATETIME: more_items = sMembersDate; how_many = _countof(sMembersDate); break;
+#ifdef CONFIG_GUI_ADV
 		case GUI_CONTROL_LISTVIEW: more_items = sMembersLV; how_many = _countof(sMembersLV); break;
 		case GUI_CONTROL_TREEVIEW: more_items = sMembersTV; how_many = _countof(sMembersTV); break;
 		case GUI_CONTROL_STATUSBAR: more_items = sMembersSB; how_many = _countof(sMembersSB); break;
+#endif
 		}
 		TCHAR buf[32];
 		_sntprintf(buf, 32, _T("Gui.%s"), sTypeNames[i]);
@@ -4578,6 +4604,7 @@ ResultType GuiType::AddControl(GuiControls aControlType, LPCTSTR aOptions, LPCTS
 		break;
 		
 	case GUI_CONTROL_ACTIVEX:
+#ifdef CONFIG_GUI_ACTIVEX
 	{
 		static bool sAtlAxInitialized = false;
 		if (!sAtlAxInitialized)
@@ -4610,6 +4637,9 @@ ResultType GuiType::AddControl(GuiControls aControlType, LPCTSTR aOptions, LPCTS
 		}
 		break;
 	}
+#else
+		break; // Unreachable: ConvertTypeName() rejects "ActiveX" without COM support.
+#endif
 
 	case GUI_CONTROL_CUSTOM:
 		if (opt.customClassAtom == 0)
@@ -11024,3 +11054,4 @@ void GuiType::SetDefaultMargins()
 	if (mMarginY == COORD_UNSPECIFIED)
 		mMarginY = MulDiv(sFont[mCurrentFontIndex].lfHeight, -54, 96); // Also seems good.  Originally 0.75 * point_size.
 }
+#endif // CONFIG_GUI

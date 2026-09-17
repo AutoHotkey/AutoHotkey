@@ -40,6 +40,7 @@ FuncEntry g_BIF[] =
 	BIFn(Ceil, 1, 1, BIF_FloorCeil),
 	BIF1(Chr, 1, 1),
 	BIF1(Click, 0, 6),
+#ifdef CONFIG_COM
 #ifdef ENABLE_DLLCALL
 	BIFn(ComCall, 2, NA, BIF_DllCall),
 #endif
@@ -51,6 +52,7 @@ FuncEntry g_BIF[] =
 	BIF1(ComObjQuery, 2, 3),
 	BIF1(ComObjType, 1, 2),
 	BIF1(ComObjValue, 1, 1),
+#endif
 	BIF1(Cos, 1, 1),
 #ifdef ENABLE_DLLCALL
 	BIFn(DllCall, 1, NA, BIF_DllCall),
@@ -102,24 +104,34 @@ FuncEntry g_BIF[] =
 	BIFn(ObjSetCapacity, 2, 2, BIF_ObjXXX),
 	BIF1(Ord, 1, 1),
 	BIF1(Random, 0, 2),
+#ifdef CONFIG_REGISTRY
 	BIFn(RegCreateKey, 0, 1, BIF_Reg),
 	BIFn(RegDelete, 0, 2, BIF_Reg),
 	BIFn(RegDeleteKey, 0, 1, BIF_Reg),
+#endif
+#ifdef CONFIG_REGEX
 	BIFn(RegExMatch, 2, 4, BIF_RegEx, {3}),
 	BIFn(RegExReplace, 2, 6, BIF_RegEx, {4}),
+#endif
+#ifdef CONFIG_REGISTRY
 	BIFn(RegRead, 0, 3, BIF_Reg),
 	BIFn(RegWrite, 0, 4, BIF_Reg),
+#endif
 	BIF1(Round, 1, 2),
 	BIFn(RTrim, 1, 2, BIF_Trim),
+#ifdef CONFIG_RUN
 	BIF1(RunWait, 1, 4, {4}),
+#endif
 	BIF1(Sin, 1, 1),
 	BIF1(Sort, 1, 3),
+#ifdef CONFIG_SOUND
 	BIFn(SoundGetInterface, 1, 3, BIF_Sound),
 	BIFn(SoundGetMute, 0, 2, BIF_Sound),
 	BIFn(SoundGetName, 0, 2, BIF_Sound),
 	BIFn(SoundGetVolume, 0, 2, BIF_Sound),
 	BIFn(SoundSetMute, 1, 3, BIF_Sound),
 	BIFn(SoundSetVolume, 1, 3, BIF_Sound),
+#endif
 	BIF1(SplitPath, 1, 6, {2, 3, 4, 5, 6}),
 	BIFn(Sqrt, 1, 1, BIF_SqrtLogLn),
 	BIF1(StrCompare, 2, 3),
@@ -408,12 +420,14 @@ void Script::DestroyWindows()
 	// This is because one GUI window might get destroyed and take with it a menu bar that is still
 	// in use by an existing GUI window.  GuiType::Destroy() adheres to this philosophy by detaching
 	// its menu bar prior to destroying its window.
+#ifdef CONFIG_GUI
 	GuiType* gui;
 	while (gui = g_firstGui) // Destroy any remaining GUI windows (due to e.g. circular references). Also: assignment.
 		gui->Destroy();
 	for (i = 0; i < GuiType::sFontCount; ++i) // Now that GUI windows are gone, delete all GUI fonts.
 		if (GuiType::sFont[i].hfont)
 			DeleteObject(GuiType::sFont[i].hfont);
+#endif
 	// The above might attempt to delete an HFONT from GetStockObject(DEFAULT_GUI_FONT), etc.
 	// But that should be harmless:
 	// MSDN: "It is not necessary (but it is not harmful) to delete stock objects by calling DeleteObject."
@@ -850,6 +864,19 @@ bif_impl FResult TraySetIcon(optl<StrArg> aIconFile, optl<int> aIconNumber, optl
 		, aFreeze.has_value() ? aFreeze.value() ? TOGGLED_ON : TOGGLED_OFF : NEUTRAL) ? OK : FR_FAIL;
 }
 
+#ifdef CONFIG_GUI
+#define DestroyTrayIconsIfUnused GuiType::DestroyIconsIfUnused
+#else
+static void DestroyTrayIconsIfUnused(HICON ahIcon, HICON ahIconSmall)
+{
+	if (!ahIcon) // No Gui windows can be sharing the icon, so just destroy it.
+		return;
+	DestroyIcon(ahIcon);
+	if (ahIconSmall != ahIcon)
+		DestroyIcon(ahIconSmall);
+}
+#endif
+
 ResultType Script::SetTrayIcon(LPCTSTR aIconFile, int aIconNumber, ToggleValueType aFreezeIcon)
 {
 	bool force_update = false;
@@ -867,7 +894,7 @@ ResultType Script::SetTrayIcon(LPCTSTR aIconFile, int aIconNumber, ToggleValueTy
 	{
 		if (mCustomIcon)
 		{
-			GuiType::DestroyIconsIfUnused(mCustomIcon, mCustomIconSmall); // v1.0.37.07: Solves reports of Gui windows losing their icons.
+			DestroyTrayIconsIfUnused(mCustomIcon, mCustomIconSmall); // v1.0.37.07: Solves reports of Gui windows losing their icons.
 			// If the above doesn't destroy the icon, the GUI window(s) still using it are responsible for
 			// destroying it later.
 			mCustomIcon = NULL;  // To indicate that there is no custom icon.
@@ -922,7 +949,7 @@ ResultType Script::SetTrayIcon(LPCTSTR aIconFile, int aIconNumber, ToggleValueTy
 	if ( !new_icon )
 		return g_script.RuntimeError(ERR_LOAD_ICON, aIconFile);
 
-	GuiType::DestroyIconsIfUnused(mCustomIcon, mCustomIconSmall); // This destroys it if non-NULL and it's not used by an GUI windows.
+	DestroyTrayIconsIfUnused(mCustomIcon, mCustomIconSmall); // This destroys it if non-NULL and it's not used by an GUI windows.
 
 	mCustomIcon = new_icon;
 	mCustomIconSmall = new_icon_small;
@@ -1062,9 +1089,11 @@ bool Script::IsPersistent()
 	//     right-clicks on the tray icon and showing some other menu, but replicating the Pause/Suspend
 	//     checkmarks and AddStandard() behaviour is surprisingly complicated.  By contrast, calling
 	//     Persistent() before/after adding the custom items is trivial.
+#ifdef CONFIG_GUI
 	for (GuiType* gui = g_firstGui; gui; gui = gui->mNextGui)
 		if (IsWindowVisible(gui->mHwnd)) // A GUI is visible.
 			return true;
+#endif
 	// Otherwise, none of the above conditions are true; but there might still be
 	// one or more script threads running.  Caller is responsible for checking that.
 	return false;
@@ -4663,7 +4692,14 @@ ResultType Script::ParseAndAddLine(LPTSTR aLineText, ActionTypeType aActionType,
 			if (!_tcsicmp(_T("Files"), action_args))
 				aActionType = ACT_LOOP_FILE;
 			else if (!_tcsicmp(_T("Reg"), action_args))
+#ifdef CONFIG_REGISTRY
 				aActionType = ACT_LOOP_REG;
+#else
+			{
+				*cp = orig_char;
+				return ScriptError(_T("Loop Reg is not available in this build (registry support was removed)."), action_args);
+			}
+#endif
 			else if (!_tcsicmp(_T("Read"), action_args))
 				aActionType = ACT_LOOP_READ;
 			else if (!_tcsicmp(_T("Parse"), action_args))
@@ -8221,11 +8257,15 @@ ResultType Line::ExpressionToPostfix(ArgStruct &aArg, ExprTokenType *&aInfix)
 				case '~':
 					if (cp1 == '=')
 					{
+#ifndef CONFIG_REGEX
+						return LineError(_T("The ~= operator is not available in this build (RegEx support was removed)."), FAIL, cp);
+#else
 						++cp;
 						this_infix_item.callsite = new CallSite();
 						this_infix_item.callsite->func = ExprOp<BIF_RegEx, FID_RegExMatch>();
 						this_infix_item.callsite->param_count = 2;
 						this_infix_item.symbol = SYM_REGEXMATCH;
+#endif
 					}
 					else
 					// If what lies to its left is a CPARAN or OPERAND, SYM_CONCAT is not auto-inserted because:
@@ -9467,6 +9507,7 @@ ResultType Line::FinalizeExpression(ArgStruct &aArg)
 					}
 				}
 
+#ifdef ENABLE_DLLCALL
 				if (bif == &BIF_DllCall && param_count)
 				{
 					if (param[0]->symbol == SYM_STRING)
@@ -9475,6 +9516,7 @@ ResultType Line::FinalizeExpression(ArgStruct &aArg)
 							param[0]->SetValue((__int64)function);
 					}
 				}
+#endif
 			}
 			stack[stack_count++] = this_postfix;
 		} // SYM_FUNC
@@ -9963,6 +10005,7 @@ ResultType Line::ExecUntil(ExecUntilMode aMode, ResultToken *aResultToken, Line 
 				result = line->PerformLoopFilePattern(aResultToken, jump_to_line, until
 					, (file_loop_mode & ~FILE_LOOP_RECURSE), (file_loop_mode & FILE_LOOP_RECURSE), ARG1);
 				break;
+#ifdef CONFIG_REGISTRY
 			case ACT_LOOP_REG:
 				// This isn't the most efficient way to do things (e.g. the repeated calls to
 				// RegConvertRootKey()), but it the simplest way for now.  Optimization can
@@ -9983,6 +10026,7 @@ ResultType Line::ExecUntil(ExecUntilMode aMode, ResultToken *aResultToken, Line 
 					// failed earlier rather than here).
 					result = g_script.Win32Error();
 				break;
+#endif
 			}
 
 			// RESTORE THE PREVIOUS A_LOOPXXX VARIABLES.  If there isn't an outer loop, this will set them

@@ -63,8 +63,11 @@ md_func_v(DirExist, (In, String, Pattern), (Ret, String, RetVal))
 md_func(DirMove, (In, String, Source), (In, String, Dest), (In_Opt, String, Flag))
 md_func(DirSelect, (In_Opt, String, StartingFolder), (In_Opt, Int32, Options), (In_Opt, String, Prompt), (Ret, String, RetVal))
 
+#ifdef CONFIG_NETWORK
 md_func(Download, (In, String, URL), (In, String, Path))
+#endif
 
+#ifdef CONFIG_DRIVE
 md_func(DriveEject, (In_Opt, String, Drive))
 md_func(DriveGetCapacity, (In, String, Path), (Ret, Int64, RetVal))
 md_func(DriveGetFilesystem, (In, String, Drive), (Ret, String, RetVal))
@@ -79,6 +82,7 @@ md_func(DriveLock, (In, String, Drive))
 md_func(DriveRetract, (In_Opt, String, Drive))
 md_func(DriveSetLabel, (In, String, Drive), (In_Opt, String, Label))
 md_func(DriveUnlock, (In, String, Drive))
+#endif
 
 md_func_v(Edit, md_arg_none)
 
@@ -129,8 +133,10 @@ md_func(GroupAdd, (In, String, GroupName), (In_Opt, String, WinTitle), (In_Opt, 
 md_func(GroupClose, (In, String, GroupName), (In_Opt, String, Mode))
 md_func(GroupDeactivate, (In, String, GroupName), (In_Opt, String, Mode))
 
+#ifdef CONFIG_GUI
 md_func_v(GuiCtrlFromHwnd, (In, UInt32, Hwnd), (Ret, Object, Gui))
 md_func_v(GuiFromHwnd, (In, UInt32, Hwnd), (In_Opt, Bool32, Recurse), (Ret, Object, Gui))
+#endif
 
 md_func(HotIf, (In_Opt, Variant, Criterion))
 md_func(HotIfWinActive, (In_Opt, String, WinTitle), (In_Opt, String, WinText))
@@ -144,7 +150,9 @@ md_func(IL_Add, (In, UIntPtr, ImageList), (In, String, Filename), (In_Opt, Int32
 md_func_x(IL_Create, IL_Create, UIntPtr, (In_Opt, Int32, InitialCount), (In_Opt, Int32, GrowCount), (In_Opt, Bool32, LargeIcons))
 md_func_x(IL_Destroy, IL_Destroy, Bool32, (In, UIntPtr, ImageList))
 
+#ifdef CONFIG_IMAGE
 md_func(ImageSearch, (Out, Variant, X), (Out, Variant, Y), (In, Int32, X1), (In, Int32, Y1), (In, Int32, X2), (In, Int32, Y2), (In, String, Image), (Ret, Bool32, Found))
+#endif
 
 md_func(IniDelete, (In, String, Path), (In, String, Section), (In_Opt, String, Key))
 md_func(IniRead, (In, String, Path), (In_Opt, String, Section), (In_Opt, String, Key), (In_Opt, String, Default), (Ret, String, RetVal))
@@ -212,12 +220,15 @@ md_func(Pause, (In_Opt, Int32, NewState))
 
 md_func_v(Persistent, (In_Opt, Bool32, NewValue), (Ret, Bool32, OldValue))
 
+#ifdef CONFIG_IMAGE
 md_func(PixelGetColor, (In, Int32, X), (In, Int32, Y), (In_Opt, String, Mode), (Ret, String, Color))
 md_func(PixelSearch, (Ret, Bool32, Found), (Out, Variant, X), (Out, Variant, Y), (In, Int32, X1), (In, Int32, Y1), (In, Int32, X2), (In, Int32, Y2), (In, UInt32, Color), (In_Opt, Int32, Variation))
+#endif
 
 #undef PostMessage
 md_func_x(PostMessage, ScriptPostMessage, FResult, (In, UInt32, Msg), (In_Opt, Variant, wParam), (In_Opt, Variant, lParam), MD_CONTROL_ARGS_OPT)
 
+#ifdef CONFIG_PROCESS
 md_func(ProcessClose, (In, String, Process), (Ret, UInt32, ClosedPID))
 md_func_x(ProcessExist, ProcessExist, UInt32, (In_Opt, String, Process))
 md_func(ProcessGetName, (In_Opt, String, Process), (Ret, String, Name))
@@ -226,11 +237,14 @@ md_func(ProcessGetPath, (In_Opt, String, Process), (Ret, String, Path))
 md_func(ProcessSetPriority, (In, String, Priority), (In_Opt, String, Process), (Ret, UInt32, FoundPID))
 md_func(ProcessWait, (In, String, Process), (In_Opt, Float64, Timeout), (Ret, UInt32, FoundPID))
 md_func(ProcessWaitClose, (In, String, Process), (In_Opt, Float64, Timeout), (Ret, UInt32, UnclosedPID))
+#endif
 
 md_func(Reload, md_arg_none)
 
+#ifdef CONFIG_RUN
 md_func(Run, (In, String, Target), (In_Opt, String, WorkingDir), (In_Opt, String, Options), (Out_Opt, Variant, PID))
 md_func_v(RunAs, (In_Opt, String, User), (In_Opt, String, Password), (In_Opt, String, Domain))
+#endif
 
 md_func_v(Send, (In, String, Keys))
 md_func_v(SendEvent, (In, String, Keys))
@@ -250,7 +264,9 @@ md_func(SetDefaultMouseSpeed, (In, Int32, Speed), (Ret, Int32, RetVal))
 md_func(SetKeyDelay, (In_Opt, Int32, Delay), (In_Opt, Int32, Duration), (In_Opt, String, Mode))
 md_func(SetMouseDelay, (In, Int32, Delay), (In_Opt, String, Mode), (Ret, Int32, RetVal))
 md_func(SetNumLockState, (In_Opt, String, State))
+#ifdef CONFIG_REGISTRY
 md_func(SetRegView, (In, String, RegView), (Ret, Variant, RetVal))
+#endif
 md_func(SetScrollLockState, (In_Opt, String, State))
 md_func_v(SetStoreCapsLockMode, (In, Bool32, Mode), (Ret, Bool32, RetVal))
 
@@ -264,8 +280,10 @@ md_func(Shutdown, (In, Int32, Flags))
 
 md_func_x(Sleep, ScriptSleep, Void, (In, Int32, Delay))
 
+#ifdef CONFIG_SOUND
 md_func_v(SoundBeep, (In_Opt, Int32, Duration), (In_Opt, Int32, Frequency))
 md_func(SoundPlay, (In, String, Path), (In_Opt, String, Wait))
+#endif
 
 md_func(StatusBarGetText, (In_Opt, Int32, Part), MD_WINTITLE_ARGS, (Ret, String, RetVal))
 md_func(StatusBarWait, (In_Opt, String, Text), (In_Opt, Float64, Timeout), (In_Opt, Int32, Part), (In_Opt, Variant, WinTitle), (In_Opt, String, WinText), (In_Opt, Int32, Interval), (In_Opt, String, ExcludeTitle), (In_Opt, String, ExcludeText), (Ret, Bool32, RetVal))
@@ -275,7 +293,9 @@ md_func(StrSplit, (In, String, String), (In_Opt, Variant, Delimiters), (In_Opt, 
 md_func(Suspend, (In_Opt, Int32, Mode))
 
 md_func_x(SysGet, SysGet, Int32, (In, Int32, Index))
+#ifdef CONFIG_NETWORK
 md_func(SysGetIPAddresses, (Ret, Object, RetVal))
+#endif
 
 md_func(Thread, (In, String, Command), (In_Opt, Int32, Value1), (In_Opt, Int32, Value2))
 

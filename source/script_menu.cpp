@@ -506,9 +506,13 @@ UserMenuItem *UserMenu::FindItemByID(UINT aID)
 // Macros for use with the below methods (in previous versions, submenus were identified by position):
 #define aMenuItem_ID		aMenuItem->mMenuID
 #define aMenuItem_MF_BY		MF_BYCOMMAND
+#ifdef CONFIG_GUI
 #define UPDATE_GUI_MENU_BARS(menu_type, hmenu) \
 	if (menu_type == MENU_TYPE_BAR && g_firstGui)\
 		GuiType::UpdateMenuBars(hmenu); // Above: If it's not a popup, it's probably a menu bar.
+#else
+#define UPDATE_GUI_MENU_BARS(menu_type, hmenu) ((void)0); // Some callers omit the semicolon.
+#endif
 
 
 
@@ -1303,6 +1307,7 @@ void UserMenu::UpdateAccelerators()
 
 	if (mMenuType == MENU_TYPE_BAR)
 	{
+#ifdef CONFIG_GUI
 		for (GuiType* gui = g_firstGui; gui; gui = gui->mNextGui)
 			if (GetMenu(gui->mHwnd) == mMenu)
 			{
@@ -1310,6 +1315,7 @@ void UserMenu::UpdateAccelerators()
 				// Continue in case there are other GUIs using this menu.
 				//break;
 			}
+#endif
 	}
 	else
 	{

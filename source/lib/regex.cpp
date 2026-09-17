@@ -23,6 +23,8 @@ GNU General Public License for more details.
 
 #include "script_func_impl.h"
 
+#ifdef CONFIG_REGEX
+
 
 
 ResultType RegExCreateMatchArray(LPCTSTR haystack, pcret *re, pcret_extra *extra, int *offset, int pattern_count, int captured_pattern_count, IObject *&match_object)
@@ -1202,3 +1204,13 @@ BIF_DECL(BIF_RegEx)
 	else // Out-of-memory or there were no captured patterns.
 		output_var->Assign();
 }
+
+#else // !CONFIG_REGEX
+
+// Used by window matching.  Unreachable in practice since ConvertTitleMatchMode() rejects "RegEx".
+LPCTSTR RegExMatch(LPCTSTR aHaystack, LPCTSTR aNeedleRegEx)
+{
+	return NULL;
+}
+
+#endif // CONFIG_REGEX
