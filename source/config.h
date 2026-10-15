@@ -71,6 +71,9 @@
 #ifndef NO_SHUTDOWN
 #define CONFIG_SHUTDOWN
 #endif
+#ifndef NO_CROSSPROCESS
+#define CONFIG_CROSSPROCESS
+#endif
 
 #if !defined(_MBCS) && !defined(_UNICODE) && !defined(UNICODE) // If not set in project settings...
 

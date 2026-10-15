@@ -155,7 +155,7 @@
       <PreprocessorDefinitions>CONFIG_INSTALLER;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ResourceCompile>
     <ClCompile>
-      <PreprocessorDefinitions>CONFIG_INSTALLER;NO_CLIPBOARD;NO_DEBUGGER;NO_DRIVE;NO_FILESETTIME;NO_IMAGE;NO_NETWORK;NO_OUTPUTDEBUG;NO_PROCESS;NO_SHUTDOWN;NO_SOUND;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>CONFIG_INSTALLER;NO_CLIPBOARD;NO_CROSSPROCESS;NO_DEBUGGER;NO_DRIVE;NO_FILESETTIME;NO_IMAGE;NO_NETWORK;NO_OUTPUTDEBUG;NO_PROCESS;NO_SHUTDOWN;NO_SOUND;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
       <DataExecutionPrevention>true</DataExecutionPrevention>
