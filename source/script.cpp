@@ -12720,7 +12720,7 @@ ResultType Script::PreparseVarRefs(Line *aStartingLine)
 				case VAR_CONSTANT:
 					// Resolve constants to their values, except in cases like IsSet(SomeClass), or when
 					// the constant is a closure (which may change each time the outer function is called).
-					if (!token->var->IsLocal() && VARREF_IS_READ(token->var_usage) && !token->var->IsUninitialized())
+					if (!token->var->IsLocal() && VARREF_IS_READ(token->var_usage) && !token->var->IsUninitializedSelf())
 						token->var->ToToken(*token);
 					continue;
 				case VAR_VIRTUAL:
