@@ -276,7 +276,9 @@ md_func(SetTitleMatchMode, (In, String, Mode), (Ret, Variant, RetVal))
 md_func(SetWinDelay, (In, Int32, Delay), (Ret, Int32, RetVal))
 md_func(SetWorkingDir, (In, String, Path))
 
+#ifdef CONFIG_SHUTDOWN
 md_func(Shutdown, (In, Int32, Flags))
+#endif
 
 md_func_x(Sleep, ScriptSleep, Void, (In, Int32, Delay))
 

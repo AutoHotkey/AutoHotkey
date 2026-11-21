@@ -1,6 +1,11 @@
 ﻿#Requires AutoHotkey v2.0
 
-OnError (e, *) => ExitApp(e.Line)
+if EnvGet("CI") ; Don't let an error dialog hang an automated build.
+    OnError (e, *) => ExitApp(e.Line)
+
+if !FileExist(SevenZip := A_ProgramFiles '\7-zip\7z.exe')
+&& !FileExist(SevenZip := EnvGet('ProgramW6432') '\7-zip\7z.exe')
+    throw Error("7z.exe not found")
 
 ; Files to include in the installer
 FileCopy "..\license.txt", "content", 1
@@ -16,7 +21,7 @@ SetWorkingDir "content"
 
 try FileDelete "AutoHotkey.zip"
 
-RunWait '"' A_ProgramFiles '\7-zip\7z.exe" a AutoHotkey.zip @..\files.txt'
+RunWait '"' SevenZip '" a AutoHotkey.zip @..\files.txt'
 
 resources := ParseIncludes({resource: 1, path: "..\setup-stub.ahk"}, A_WorkingDir, 'bounce-v1')
 resources['AUTOHOTKEY.ZIP'] := {resource: 'AUTOHOTKEY.ZIP', data: FileRead("AutoHotkey.zip", "RAW")}

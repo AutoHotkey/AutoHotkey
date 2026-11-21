@@ -57,6 +57,9 @@
 #ifndef NO_RUN
 #define CONFIG_RUN
 #endif
+#ifndef NO_SHUTDOWN
+#define CONFIG_SHUTDOWN
+#endif
 
 #if !defined(_MBCS) && !defined(_UNICODE) && !defined(UNICODE) // If not set in project settings...
 
