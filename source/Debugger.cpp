@@ -27,7 +27,6 @@ freely, without restriction.
 #define U4T(s) CStringUTF8FromTChar(s).GetString()
 
 #include <ws2tcpip.h>
-#include <wspiapi.h> // for getaddrinfo()
 #include <stdarg.h>
 
 Debugger g_Debugger;
