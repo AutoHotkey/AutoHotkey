@@ -2919,6 +2919,7 @@ static FResult OnScriptEvent(IObject *aFunction, optl<int> aAddRemove, MsgMonito
 	return OK;
 }
 
+#ifdef CONFIG_CLIPBOARD
 bif_impl FResult OnClipboardChange(IObject *aFunction, optl<int> aAddRemove)
 {
 	auto result = OnScriptEvent(aFunction, aAddRemove, g_script.mOnClipboardChange, 1);
@@ -2928,6 +2929,7 @@ bif_impl FResult OnClipboardChange(IObject *aFunction, optl<int> aAddRemove)
 	g_script.EnableClipboardListener(g_script.mOnClipboardChange.Count() > 0);
 	return result;
 }
+#endif
 
 bif_impl FResult OnError(IObject *aFunction, optl<int> aAddRemove)
 {

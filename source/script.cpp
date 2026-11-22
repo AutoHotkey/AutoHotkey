@@ -172,7 +172,9 @@ VarEntry g_BIV_A[] =
 	A_w(AllowMainWindow),
 	A_x(AppData, BIV_SpecialFolderPath),
 	A_x(AppDataCommon, BIV_SpecialFolderPath),
+#ifdef CONFIG_CLIPBOARD
 	A_w(Clipboard),
+#endif
 	A_x(ComputerName, BIV_UserName_ComputerName),
 	A_(ComSpec),
 	A_wx(ControlDelay, BIV_xDelay, BIV_xDelay_Set),
@@ -396,8 +398,10 @@ void Script::DestroyWindows()
 	if (mNIC.hWnd) // Tray icon is installed.
 		Shell_NotifyIcon(NIM_DELETE, &mNIC); // Remove it.
 
+#ifdef CONFIG_CLIPBOARD
 	if (mOnClipboardChange.Count()) // Remove from viewer chain.
 		EnableClipboardListener(false);
+#endif
 
 	// The following fixes being unable to paste text copied from an error dialog after the
 	// program exits (if it wasn't already pasted at least once), and may similarly be of
@@ -756,6 +760,7 @@ ResultType Script::CreateWindows()
 
 
 
+#ifdef CONFIG_CLIPBOARD
 void Script::EnableClipboardListener(bool aEnable)
 {
 	static bool sEnabled = false;
@@ -767,6 +772,7 @@ void Script::EnableClipboardListener(bool aEnable)
 		RemoveClipboardFormatListener(g_hWnd);
 	sEnabled = aEnable;
 }
+#endif
 
 
 

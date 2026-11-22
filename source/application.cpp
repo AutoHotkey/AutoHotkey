@@ -619,7 +619,9 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 		// g->AllowThreadToBeInterrupted is false.
 		case AHK_HOOK_HOTKEY:  // Sent from this app's keyboard or mouse hook.
 		case AHK_HOTSTRING:    // Sent from keybd hook to activate a non-auto-replace hotstring.
+#ifdef CONFIG_CLIPBOARD
 		case AHK_CLIPBOARD_CHANGE:
+#endif
 			// This extra handling is present because common controls and perhaps other OS features tend
 			// to use WM_USER+NN messages, a practice that will probably be even more common in the future.
 			// To cut down on message conflicts, dispatch such messages whenever their HWND isn't a what
@@ -796,11 +798,13 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 				priority = hs->mPriority;
 				break;
 
+#ifdef CONFIG_CLIPBOARD
 			case AHK_CLIPBOARD_CHANGE: // Due to the registration of an OnClipboardChange function in the script.
 				if (g_script.mOnClipboardChangeIsRunning)
 					continue;
 				priority = 0;  // Always use default for now.
 				break;
+#endif
 
 			case AHK_INPUT_END:
 				input_hook = InputRelease((input_type *)msg.wParam); // The function will verify that it is a valid input_type pointer.
@@ -1267,6 +1271,7 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 				hs->PerformInNewThreadMadeByCaller();
 				break;
 
+#ifdef CONFIG_CLIPBOARD
 			case AHK_CLIPBOARD_CHANGE:
 			{
 				int type = CountClipboardFormats() ? (IsClipboardFormatAvailable(CF_NATIVETEXT) || IsClipboardFormatAvailable(CF_HDROP) ? 1 : 2) : 0;
@@ -1278,6 +1283,7 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 				g_script.mOnClipboardChangeIsRunning = false;
 				break;
 			}
+#endif // CONFIG_CLIPBOARD
 
 			case AHK_INPUT_END:
 			{

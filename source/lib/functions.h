@@ -12,7 +12,9 @@ md_func(CallbackCreate, (In, Object, Function), (In_Opt, String, Options), (In_O
 md_func(CallbackFree, (In, UIntPtr, Callback))
 #endif
 
+#ifdef CONFIG_CLIPBOARD
 md_func(ClipWait, (In_Opt, Float64, Timeout), (In_Opt, Int32, AnyType), (Ret, Bool32, RetVal))
+#endif
 
 md_func(ControlAddItem, (In, String, Value), MD_CONTROL_ARGS, (Ret, IntPtr, Index))
 md_func(ControlChooseIndex, (In, IntPtr, Index), MD_CONTROL_ARGS)
@@ -209,7 +211,9 @@ md_func(MouseMove,
 
 md_func(MsgBox, (In_Opt, String, Text), (In_Opt, String, Title), (In_Opt, String, Options), (Ret, String, RetVal))
 
+#ifdef CONFIG_CLIPBOARD
 md_func(OnClipboardChange, (In, Object, Function), (In_Opt, Int32, AddRemove))
+#endif
 md_func(OnError, (In, Object, Function), (In_Opt, Int32, AddRemove))
 md_func(OnExit, (In, Object, Function), (In_Opt, Int32, AddRemove))
 md_func(OnMessage, (In, UInt32, Number), (In, Object, Function), (In_Opt, Int32, MaxThreads))

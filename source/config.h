@@ -15,6 +15,9 @@
 
 // Optional features.  Each is enabled unless NO_<feature> is defined, which is how
 // builder\build.ps1 strips features (see builder\features.ini).
+#ifndef NO_CLIPBOARD
+#define CONFIG_CLIPBOARD
+#endif
 #if !defined(NO_COM) || defined(CONFIG_DLL) // The DLL build exposes scripts via COM.
 #define CONFIG_COM
 #endif

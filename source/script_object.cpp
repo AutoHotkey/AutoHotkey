@@ -2930,6 +2930,8 @@ ResultType BufferObject::Resize(size_t aNewSize)
 }
 
 
+#ifdef CONFIG_CLIPBOARD
+
 void ClipboardAll::__New(ResultToken &aResultToken, int aID, int aFlags, ExprTokenType *aParam[], int aParamCount)
 {
 	void *data;
@@ -2989,6 +2991,8 @@ ObjectMember ClipboardAll::sMembers[]
 {
 	Object_Method1(__New, 0, 2)
 };
+
+#endif // CONFIG_CLIPBOARD
 
 
 
@@ -3104,8 +3108,10 @@ void Object::CreateRootPrototypes()
 		{_T("Array"), &Array::sPrototype, NewObject<Array>
 			, Array::sMembers, _countof(Array::sMembers)},
 		{_T("Buffer"), &BufferObject::sPrototype, NewObject<BufferObject>, BufferObject::sMembers, _countof(BufferObject::sMembers), {
+#ifdef CONFIG_CLIPBOARD
 			{_T("ClipboardAll"), &ClipboardAll::sPrototype, NewObject<ClipboardAll>
 				, ClipboardAll::sMembers, _countof(ClipboardAll::sMembers)}
+#endif
 		}},
 		{_T("Class"), &Object::sClassPrototype},
 		{_T("Error"), &ErrorPrototype::Error, no_ctor, sErrorMembers, _countof(sErrorMembers), {

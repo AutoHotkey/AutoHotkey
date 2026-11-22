@@ -270,6 +270,8 @@ ResultType Var::MoveToNewFreeVar(Var &aFV)
 
 
 
+#ifdef CONFIG_CLIPBOARD
+
 ResultType Var::GetClipboardAll(void **aData, size_t *aDataSize)
 {
 	*aData = NULL; // Set default in case of early return or empty data.
@@ -525,6 +527,8 @@ ResultType Var::SetClipboardAll(void *aData, size_t aDataSize)
 
 	return g_clip.Close();
 }
+
+#endif // CONFIG_CLIPBOARD
 
 
 
