@@ -3524,7 +3524,8 @@ inline ResultType Script::IsDirective(LPTSTR aBuf)
 		if (!DerefInclude(include_path, parameter))
 			return FAIL;
 
-		DWORD attr = GetFileAttributes(include_path);
+		// Avoid file system queries for resource specifiers or stdin.
+		DWORD attr = *include_path != '*' ? GetFileAttributes(include_path) : 0;
 		if (attr != 0xFFFFFFFF && (attr & FILE_ATTRIBUTE_DIRECTORY)) // File exists and its a directory (possibly A_ScriptDir or A_AppData set above).
 		{
 			// v1.0.35.11 allow changing of load-time directory to increase flexibility.  This feature has
