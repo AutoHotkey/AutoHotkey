@@ -146,31 +146,6 @@ bif_impl FResult SysGetIPAddresses(IObject *&aRetVal)
 
 
 
-BIV_DECL_R(BIV_IsAdmin)
-{
-	bool result = false;  // Default.
-	SC_HANDLE h = OpenSCManager(NULL, NULL, SC_MANAGER_LOCK);
-	if (h)
-	{
-		SC_LOCK lock = LockServiceDatabase(h);
-		if (lock)
-		{
-			UnlockServiceDatabase(lock);
-			result = true; // Current user is admin.
-		}
-		else
-		{
-			DWORD lastErr = GetLastError();
-			if (lastErr == ERROR_SERVICE_DATABASE_LOCKED)
-				result = true; // Current user is admin.
-		}
-		CloseServiceHandle(h);
-	}
-	_f_return_b(result);
-}
-
-
-
 bif_impl FResult PixelGetColor(int aX, int aY, optl<StrArg> aMode, StrRet &aRetVal)
 {
 	LPTSTR buf = aRetVal.CallerBuf();
