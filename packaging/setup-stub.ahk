@@ -14,17 +14,8 @@ UnpackFiles(installDir) {
     DirCreate dir := installDir "\.staging\" A_ScriptName
     SetWorkingDir dir
     OnExit cleanup
-    DirCreate "UX"
-    DirCreate "UX\inc"
-    DirCreate "UX\Templates"
-    DllCall("EnumResourceNames", "ptr", 0, "ptr", 10, "ptr", CallbackCreate(enumProc, "F"), "ptr", 0)
-    enumProc(hmod, lpType, lpName, lParam) {
-        if (lpName & ~0xffff) {
-            f := StrGet(lpName)
-            (FileInstall)(f, f, 1)
-        }
-        return true
-    }
+    FileInstall "AutoHotkey.zip", "AutoHotkey.zip", 1
+    DirCopy "AutoHotkey.zip", dir, true
     return dir
     cleanup(*) {
         SetWorkingDir A_ScriptDir
