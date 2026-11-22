@@ -237,6 +237,8 @@ md_func(ProcessGetPath, (In_Opt, String, Process), (Ret, String, Path))
 md_func(ProcessSetPriority, (In, String, Priority), (In_Opt, String, Process), (Ret, UInt32, FoundPID))
 md_func(ProcessWait, (In, String, Process), (In_Opt, Float64, Timeout), (Ret, UInt32, FoundPID))
 md_func(ProcessWaitClose, (In, String, Process), (In_Opt, Float64, Timeout), (Ret, UInt32, UnclosedPID))
+#else
+md_func_x(ProcessExist, ProcessExist, UInt32, md_arg_none)
 #endif
 
 md_func(Reload, md_arg_none)
