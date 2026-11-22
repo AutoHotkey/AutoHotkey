@@ -149,6 +149,10 @@
     <ClCompile>
       <PreprocessorDefinitions>CONFIG_INSTALLER;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
+    <Link>
+      <DataExecutionPrevention>true</DataExecutionPrevention>
+      <RandomizedBaseAddress>true</RandomizedBaseAddress>
+    </Link>
   </ItemDefinitionGroup>
   <PropertyGroup Condition="'$(AhkBuildVariant)'=='Installer'">
 	<TargetName>AutoHotkey_setup</TargetName>
