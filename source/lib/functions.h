@@ -214,7 +214,9 @@ md_func(OnError, (In, Object, Function), (In_Opt, Int32, AddRemove))
 md_func(OnExit, (In, Object, Function), (In_Opt, Int32, AddRemove))
 md_func(OnMessage, (In, UInt32, Number), (In, Object, Function), (In_Opt, Int32, MaxThreads))
 
+#ifndef NO_OUTPUTDEBUG
 md_func_v(OutputDebug, (In, String, Text))
+#endif
 
 md_func(Pause, (In_Opt, Int32, NewState))
 

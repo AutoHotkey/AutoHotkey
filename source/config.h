@@ -51,6 +51,9 @@
 #ifndef NO_NETWORK
 #define CONFIG_NETWORK
 #endif
+#ifndef NO_OUTPUTDEBUG
+#define CONFIG_OUTPUTDEBUG
+#endif
 #ifndef NO_PROCESS
 #define CONFIG_PROCESS
 #endif
