@@ -123,7 +123,9 @@ md_func(FileRecycle, (In, String, Pattern))
 md_func(FileRecycleEmpty, (In_Opt, String, Drive))
 md_func(FileSelect, (In_Opt, String, Options), (In_Opt, String, RootDirFileName), (In_Opt, String, Title), (In_Opt, String, Filter), (Ret, Variant, RetVal))
 md_func(FileSetAttrib, (In, String, Attributes), (In_Opt, String, Pattern), (In_Opt, String, Mode))
+#ifdef CONFIG_FILESETTIME
 md_func(FileSetTime, (In_Opt, String, YYYYMMDD), (In_Opt, String, Pattern), (In_Opt, String, WhichTime), (In_Opt, String, Mode))
+#endif
 
 md_func_v(GetKeyName, (In, String, KeyName), (Ret, String, RetVal))
 md_func_x(GetKeySC, GetKeySC, Int32, (In, String, KeyName))

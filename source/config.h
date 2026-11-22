@@ -21,6 +21,11 @@
 #if !defined(NO_COM) || defined(CONFIG_DLL) // The DLL build exposes scripts via COM.
 #define CONFIG_COM
 #endif
+#ifndef NO_FILESETTIME
+// The purpose of the above switch is to avoid referencing SetFileTime, 
+// which can be associated with the "timestomp" defense evasion technique.
+#define CONFIG_FILESETTIME
+#endif
 #ifndef NO_GUI
 #define CONFIG_GUI
 // Component-level: the ListView / TreeView / StatusBar scripting methods.
