@@ -79,6 +79,14 @@
       <Configuration>Self-contained(mbcs)</Configuration>
       <Platform>x64</Platform>
     </ProjectConfiguration>
+    <ProjectConfiguration Include="Release(installer)|Win32">
+      <Configuration>Release(installer)</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release(installer)|x64">
+      <Configuration>Release(installer)</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
   </ItemGroup>
   <!-- import common config -->
   <Import Project="Config.vcxproj" />
@@ -142,20 +150,20 @@
     </Manifest>
   </ItemDefinitionGroup>
   <!-- AutoHotkey_setup.exe -->
-  <ItemDefinitionGroup Condition="'$(AhkBuildVariant)'=='Installer'">
+  <ItemDefinitionGroup Condition="$(ConfigInstaller)">
     <ResourceCompile>
       <PreprocessorDefinitions>CONFIG_INSTALLER;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ResourceCompile>
     <ClCompile>
-      <PreprocessorDefinitions>CONFIG_INSTALLER;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>CONFIG_INSTALLER;NO_DEBUGGER;NO_DRIVE;NO_IMAGE;NO_NETWORK;NO_SOUND;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
       <DataExecutionPrevention>true</DataExecutionPrevention>
       <RandomizedBaseAddress>true</RandomizedBaseAddress>
     </Link>
   </ItemDefinitionGroup>
-  <PropertyGroup Condition="'$(AhkBuildVariant)'=='Installer'">
-	<TargetName>AutoHotkey_setup</TargetName>
+  <PropertyGroup Condition="$(ConfigInstaller)">
+    <TargetName>AutoHotkey_setup</TargetName>
   </PropertyGroup>
   <!-- AutoHotkey.dll -->
   <ItemDefinitionGroup Condition="$(ConfigDll)">
