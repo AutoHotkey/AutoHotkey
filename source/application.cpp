@@ -193,7 +193,9 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 	bool empty_the_queue_via_peek = false;
 	int messages_received = 0; // This is used to ensure we Sleep() at least a minimal amount if no messages are received.
 
+#ifdef CONFIG_GUI
 	bool msg_was_handled;
+#endif
 	HWND fore_window, focused_control, criterion_found_hwnd;
 	TCHAR wnd_class_name[32];
 	UserMenuItem *menu_item;
@@ -204,6 +206,7 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 	int priority;
 	Hotstring *hs;
 	GuiType *pgui; // This is just a temp variable and should not be referred to once the below has been determined.
+#ifdef CONFIG_GUI
 	GuiControlType *pcontrol, *ptab_control;
 	GuiIndexType gui_control_index;
 	GuiEventType gui_action;
@@ -216,6 +219,7 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 	ExprTokenType gui_event_args[6]; // Current maximum number of arguments for Gui event handlers.
 	int gui_event_arg_count;
 	POINT gui_point;
+#endif
 	HDROP hdrop_to_free;
 	input_type *input_hook;
 	LRESULT msg_reply;
@@ -461,6 +465,7 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 		// range messages below already checked msg.hwnd to ensure it is one of our messages.
 		// UPDATE: Mouse messages must also be passed through IsDialogMessage() so that clicking
 		// a Button will temporarily apply the BS_DEFPUSHBUTTON style.
+#ifdef CONFIG_GUI
 		if (g_firstGui // Checked first to help performance, since all messages must come through this bottleneck.
 			&& (msg.message >= WM_KEYFIRST && msg.message <= WM_KEYLAST
 				|| msg.message >= WM_MOUSEFIRST && msg.message <= WM_MOUSELAST)
@@ -601,6 +606,7 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 					continue; // Continue with the main message loop.
 			}
 		} // if (keyboard or mouse message posted to GUI)
+#endif // CONFIG_GUI
 
 		// v1.0.44: There's no reason to call TRANSLATE_AHK_MSG here because all WM_COMMNOTIFY messages
 		// are sent to g_hWnd. Thus, our call to DispatchMessage() later below will route such messages to
@@ -634,6 +640,9 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 			switch(msg.message)
 			{
 			case AHK_GUI_ACTION: // Listed first for performance.
+#ifndef CONFIG_GUI
+				goto break_out_of_main_switch; // No Gui support: must be some other window's WM_USER message, so dispatch it.
+#else
 				// Assume that it is possible that this message's GUI window has been destroyed
 				// (and maybe even recreated) since the time the msg was posted.  If this can happen,
 				// that's another reason for finding which GUI this control is associate with (it also
@@ -719,8 +728,12 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 				}
 				priority = 0;  // Always use default for now.
 				break; // case AHK_GUI_ACTION
+#endif // CONFIG_GUI
 
 			case AHK_USER_MENU: // user-defined menu item
+#ifndef CONFIG_GUI
+				pgui = NULL; // No Gui menu bars without Gui support.
+#else
 				if (msg.wParam) // Poster specified that this menu item was from a gui's menu bar (since wParam is unsigned, any incoming -1 is seen as greater than max).
 				{
 					// The menu type is passed with the message so that its value will be in sync with
@@ -734,6 +747,7 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 				}
 				else
 					pgui = NULL; // Set for use in later sections.
+#endif
 				if (   !(menu_item = g_script.FindMenuItemByID((UINT)msg.lParam))   ) // Item not found.
 					continue; // ignore the msg
 				// And just in case a menu item that lacks a label (such as a separator) is ever
@@ -1012,6 +1026,7 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 
 			switch (msg.message)
 			{
+#ifdef CONFIG_GUI
 			case AHK_GUI_ACTION: // Listed first for performance.
 			{
 #define EVT_ARG_ADD(_value) gui_event_args[gui_event_arg_count++].SetValue(_value)
@@ -1212,6 +1227,7 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 				pgui->Release();
 				break;
 			} // case AHK_GUI_ACTION
+#endif // CONFIG_GUI
 
 			case AHK_USER_MENU: // user-defined menu item
 			{

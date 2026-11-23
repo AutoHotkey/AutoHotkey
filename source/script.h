@@ -1003,7 +1003,9 @@ public:
 		if (*aBuf == '1' && !*(aBuf + 1)) return FIND_IN_LEADING_PART;
 		if (*aBuf == '2' && !*(aBuf + 1)) return FIND_ANYWHERE;
 		if (*aBuf == '3' && !*(aBuf + 1)) return FIND_EXACT;
+#ifdef CONFIG_REGEX
 		if (!_tcsicmp(aBuf, _T("RegEx"))) return FIND_REGEX; // Goes with the above, not fast/slow below.
+#endif
 
 		if (!_tcsicmp(aBuf, _T("Fast"))) return FIND_FAST;
 		if (!_tcsicmp(aBuf, _T("Slow"))) return FIND_SLOW;

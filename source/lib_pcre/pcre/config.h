@@ -326,7 +326,9 @@ set the limit at 16000 recursions. A 64Mb stack, on the other hand, can support 
 #define SUPPORT_PCRE16
 
 /* Define to enable support for Unicode properties */
+#ifndef NO_UCP /* AutoHotkey builder: NO_UCP drops the ~60 KB Unicode property tables. */
 #define SUPPORT_UCP
+#endif
 
 
 /* Define to enable support for the UTF-8/16 Unicode encoding. This will work
