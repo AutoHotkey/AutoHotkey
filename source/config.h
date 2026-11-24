@@ -15,6 +15,11 @@
 
 // Optional features.  Each is enabled unless NO_<feature> is defined, which is how
 // builder\build.ps1 strips features (see builder\features.ini).
+#ifndef NO_ASYNCKEYSTATE
+// Enable use of GetAsyncKeyState and GetKeyboardState, which can read keyboard state
+// of other processes, and therefore sometimes gets flagged as "keylogger related".
+#define CONFIG_ASYNCKEYSTATE
+#endif
 #ifndef NO_CLIPBOARD
 #define CONFIG_CLIPBOARD
 #endif
@@ -53,6 +58,9 @@
 #ifndef NO_SOUND
 #define CONFIG_SOUND
 #endif
+#ifndef NO_HOOKS
+#define CONFIG_HOOKS
+#endif
 #ifndef NO_IMAGE
 #define CONFIG_IMAGE
 #endif
@@ -67,6 +75,9 @@
 #endif
 #ifndef NO_RUN
 #define CONFIG_RUN
+#endif
+#ifndef NO_SEND
+#define CONFIG_SEND
 #endif
 #ifndef NO_SHUTDOWN
 #define CONFIG_SHUTDOWN

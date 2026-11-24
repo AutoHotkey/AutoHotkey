@@ -144,6 +144,7 @@ HWND SetForegroundWindowEx(HWND aTargetWindow, bool aBackgroundActivation)
 			return new_foreground_wnd;
 		// Otherwise continue with the more drastic methods below.
 
+#ifdef CONFIG_SEND
 	// MY: The AttachThreadInput method, when used by itself, seems to always
 	// work the first time on my XP system, seemingly regardless of whether the
 	// "allow focus steal" change has been made via SystemParametersInfo()
@@ -309,6 +310,7 @@ HWND SetForegroundWindowEx(HWND aTargetWindow, bool aBackgroundActivation)
 		BringWindowToTop(aTargetWindow);
 		//SetWindowPos(aTargetWindow, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
 	}
+#endif // CONFIG_SEND
 	return new_foreground_wnd; // Return this rather than aTargetWindow because it's more appropriate.
 }
 
@@ -1714,6 +1716,7 @@ void DialogPrep()
 	// Make the thread immediately interruptible but don't change g->ThreadIsCritical,
 	// since DIALOG_END will refer to it when resetting g->AllowThreadToBeInterrupted.
 	g->AllowThreadToBeInterrupted = true;
+#if defined(CONFIG_SEND) && defined(CONFIG_HOOKS)
 	if (g_KeybdHook) // Workaround added in v1.1.22.01.
 	{
 		// If a Control or Shift key is physically down, the dialog somehow recognizes this
@@ -1742,6 +1745,7 @@ void DialogPrep()
 			SetModifierLRState(0, mods_to_release, NULL, false, false);
 		}
 	}
+#endif // defined(CONFIG_SEND) && defined(CONFIG_HOOKS)
 	if (HIWORD(GetQueueStatus(QS_ALLEVENTS))) // See DIALOG_PREP for explanation.
 		MsgSleep(-1);
 }

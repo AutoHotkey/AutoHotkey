@@ -39,7 +39,9 @@ FuncEntry g_BIF[] =
 	BIF1(CaretGetPos, 0, 2, {1, 2}),
 	BIFn(Ceil, 1, 1, BIF_FloorCeil),
 	BIF1(Chr, 1, 1),
+#ifdef CONFIG_SEND
 	BIF1(Click, 0, 6),
+#endif
 #ifdef CONFIG_COM
 #ifdef ENABLE_DLLCALL
 	BIFn(ComCall, 2, NA, BIF_DllCall),
@@ -255,7 +257,9 @@ VarEntry g_BIV_A[] =
 	A_x(NowUTC, BIV_Now),
 	A_(OSVersion),
 	A_(PriorHotkey),
+#ifdef CONFIG_HOOKS
 	A_(PriorKey),
+#endif
 	A_x(ProgramFiles, BIV_SpecialFolderPath),
 	A_x(Programs, BIV_SpecialFolderPath),
 	A_x(ProgramsCommon, BIV_SpecialFolderPath),
@@ -2228,6 +2232,7 @@ process_completed_line:
 			};
 			if (hotstring_start)
 			{
+#ifdef CONFIG_HOOKS
 				if (!*hotstring_start)
 				{
 					// The following error message won't indicate the correct line number because
@@ -2296,6 +2301,9 @@ process_completed_line:
 					return FAIL;
 				if (!mLastHotFunc)
 					goto continue_main_loop;
+#else
+				return ScriptError(_T("Hotstring support was disabled at compile time."), buf);
+#endif // CONFIG_HOOKS
 			}
 			else // It's a hotkey vs. hotstring.
 			{
@@ -3662,12 +3670,14 @@ inline ResultType Script::IsDirective(LPTSTR aBuf)
 			return ScriptError(ERR_PARAM1_INVALID, aBuf);
 		return CONDITION_TRUE;
 	}
+#ifdef CONFIG_HOOKS
 	if (IS_DIRECTIVE_MATCH(_T("#UseHook")))
 	{
 		if (!ConvertDirectiveBool(parameter, g_ForceKeybdHook, true))
 			return ScriptError(ERR_PARAM1_INVALID, parameter);
 		return CONDITION_TRUE;
 	}
+#endif // CONFIG_HOOKS
 
 	// L4: Handle #HotIf (expression) directive.
 	if (IS_DIRECTIVE_MATCH(_T("#HotIf")))
@@ -3731,6 +3741,7 @@ inline ResultType Script::IsDirective(LPTSTR aBuf)
 		return CONDITION_TRUE;
 	}
 
+#ifdef CONFIG_HOOKS
 	if (IS_DIRECTIVE_MATCH(_T("#Hotstring")))
 	{
 		if (parameter)
@@ -3758,6 +3769,7 @@ inline ResultType Script::IsDirective(LPTSTR aBuf)
 		}
 		return CONDITION_TRUE;
 	}
+#endif // CONFIG_HOOKS
 
 	if (IS_DIRECTIVE_MATCH(_T("#MaxThreadsPerHotkey")))
 	{
@@ -3823,6 +3835,7 @@ inline ResultType Script::IsDirective(LPTSTR aBuf)
 		return CONDITION_TRUE;
 	}
 	
+#ifdef CONFIG_HOOKS
 	if (IS_DIRECTIVE_MATCH(_T("#InputLevel")))
 	{
 		// All hotkeys declared after this directive are assigned the specified InputLevel.
@@ -3838,6 +3851,7 @@ inline ResultType Script::IsDirective(LPTSTR aBuf)
 		g_InputLevel = group;
 		return CONDITION_TRUE;
 	}
+#endif // CONFIG_HOOKS
 
 	if (IS_DIRECTIVE_MATCH(_T("#Warn")))
 	{
@@ -11987,7 +12001,9 @@ void ToggleSuspendState()
 	// Even if there are some, it's possible that they are exempt from suspension so we wouldn't want to
 	// globally purge all messages anyway.
 	g_IsSuspended = !g_IsSuspended;
+#ifdef CONFIG_HOOKS
 	Hotstring::SuspendAll(g_IsSuspended);  // Must do this prior to ManifestAllHotkeysHotstringsHooks() to avoid incorrect removal of hook.
+#endif
 	Hotkey::ManifestAllHotkeysHotstringsHooks(); // Update the state of all hotkeys based on the complex interdependencies hotkeys have with each another.
 	g_script.UpdateTrayIcon();
 	CheckMenuItem(GetMenu(g_hWnd), ID_FILE_SUSPEND, g_IsSuspended ? MF_CHECKED : MF_UNCHECKED);
@@ -12370,7 +12386,9 @@ LPTSTR Script::ListKeyHistory(LPTSTR aBuf, int aBufSize) // aBufSize should be a
 			timer_list[--length] = '\0';  // Remove the last space if there was room enough for it to have been added.
 	}
 
+#if defined(CONFIG_HOOKS) || defined(CONFIG_SEND)
 	TCHAR LRtext[256];
+#endif
 	aBuf += sntprintf(aBuf, aBufSize,
 		_T("Window: %s")
 		//"\r\nBlocks: %u"
@@ -12392,11 +12410,20 @@ LPTSTR Script::ListKeyHistory(LPTSTR aBuf, int aBufSize) // aBufSize should be a
 		, g_nThreads > 1 ? _T(" (preempted: they will resume when the current thread finishes)") : _T("")
 		, g_nPausedThreads - (g_array[0].IsPaused && !mAutoExecSectionIsRunning)  // Historically thread #0 isn't counted as a paused thread unless the auto-exec section is running but paused.
 		, g_nThreads, g_nLayersNeedingTimer
-		, ModifiersLRToText(GetModifierLRState(true), LRtext));
+#if defined(CONFIG_HOOKS) || defined(CONFIG_SEND)
+		, ModifiersLRToText(GetModifierLRState(true), LRtext)
+#else
+		, _T("unsupported")
+#endif
+	);
+#ifdef CONFIG_HOOKS
 	GetHookStatus(aBuf, BUF_SPACE_REMAINING);
 	aBuf += _tcslen(aBuf); // Adjust for what GetHookStatus() wrote to the buffer.
 	return aBuf + sntprintf(aBuf, BUF_SPACE_REMAINING, g_KeyHistory ? _T("\r\nPress [F5] to refresh.")
 		: _T("\r\nKey History has been disabled via KeyHistory(0)."));
+#else
+	return aBuf + sntprintf(aBuf, BUF_SPACE_REMAINING, _T("\r\nHooks and KeyHistory were disabled at compile time."));
+#endif
 }
 
 

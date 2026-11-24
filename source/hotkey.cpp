@@ -438,8 +438,14 @@ void Hotkey::ManifestAllHotkeysHotstringsHooks()
 		// to override any other script or program that might have it registered (as documented):
 		if (hot.mType == HK_NORMAL)
 		{
+#ifdef CONFIG_HOOKS
 			if (!hot.Register()) // Can't register it, usually due to some other application or the OS using it.
 				hot.mType = HK_KEYBD_HOOK;
+#else
+			hot.Register();
+			// If it failed, just treat it like it has been overridden by another hook (i.e. ignore it).
+			// This avoids showing a MsgBox (below) that the script can't anticipate or deal with easily.
+#endif
 		}
 		else // mType isn't NORMAL (possibly due to something above changing it), so ensure it isn't registered.
 			if (hot.mIsRegistered) // Improves typical performance since this hotkey could be mouse, joystick, etc.
@@ -455,6 +461,7 @@ void Hotkey::ManifestAllHotkeysHotstringsHooks()
 		}
 	} // for()
 
+#ifdef CONFIG_HOOKS
 	// Check if anything else requires the hook.
 	// But do this part outside of the above block because these values may have changed since
 	// this function was first called.  By design, the Num/Scroll/CapsLock AlwaysOn/Off setting
@@ -468,6 +475,10 @@ void Hotkey::ManifestAllHotkeysHotstringsHooks()
 
 	// Install or deinstall either or both hooks, if necessary, based on these param values.
 	ChangeHookState(shk, sHotkeyCount, sWhichHookNeeded, sWhichHookAlways);
+#else
+	if (sWhichHookNeeded)
+		MsgBox(_T("One or more hotkeys require a hook.\r\nHooks were disabled at compile time."), MB_ICONWARNING);
+#endif // CONFIG_HOOKS
 
 	// Fix for v1.0.34: If the auto-execute section uses the Hotkey command but returns before doing
 	// something that calls MsgSleep, the main timer won't have been turned on.  For example:
@@ -497,11 +508,13 @@ void Hotkey::MaybeUninstallHook()
 
 void Hotkey::AllDestruct()
 {
+#ifdef CONFIG_HOOKS
 	// MSDN: "Before terminating, an application must call the UnhookWindowsHookEx function to free
 	// system resources associated with the hook."
 	AddRemoveHooks(0); // Remove all hooks. By contrast, registered hotkeys are unregistered below.
 	if (g_PlaybackHook) // Would be unusual for this to be installed during exit, but should be checked for completeness.
 		UnhookWindowsHookEx(g_PlaybackHook);
+#endif
 	for (int i = 0; i < sHotkeyCount; ++i)
 		delete shk[i]; // Unregisters before destroying.
 }
@@ -1995,6 +2008,8 @@ ResultType Hotkey::Unregister()
 
 
 
+#ifdef CONFIG_HOOKS
+
 void Hotkey::InstallKeybdHook()
 // Caller must ensure that sWhichHookNeeded and sWhichHookAlways contain HOOK_MOUSE, if appropriate.
 // Generally, this is achieved by having ensured that ManifestAllHotkeysHotstringsHooks() was called at least
@@ -2015,6 +2030,8 @@ void Hotkey::InstallMouseHook()
 	if (!g_MouseHook)
 		ChangeHookState(shk, sHotkeyCount, sWhichHookNeeded, sWhichHookAlways);
 }
+
+#endif // CONFIG_HOOKS
 
 
 
@@ -2227,6 +2244,8 @@ HotstringIDType Hotstring::sHotstringCount = 0;
 HotstringIDType Hotstring::sHotstringCountMax = 0;
 UINT Hotstring::sEnabledCount = 0;
 
+
+#ifdef CONFIG_HOOKS
 
 void Hotstring::SuspendAll(bool aSuspend)
 {
@@ -2835,3 +2854,5 @@ bif_impl FResult BIF_Hotstring(StrArg name, ExprTokenType *aReplacement, optl<St
 	}
 	return OK;
 }
+
+#endif // CONFIG_HOOKS

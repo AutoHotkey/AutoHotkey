@@ -39,8 +39,10 @@ md_func(ControlGetVisible, MD_CONTROL_ARGS, (Ret, Bool32, RetVal))
 md_func(ControlHide, MD_CONTROL_ARGS)
 md_func(ControlHideDropDown, MD_CONTROL_ARGS)
 md_func(ControlMove, (In_Opt, Int32, X), (In_Opt, Int32, Y), (In_Opt, Int32, Width), (In_Opt, Int32, Height), MD_CONTROL_ARGS)
+#ifdef CONFIG_SEND
 md_func(ControlSend, (In, String, Keys), MD_CONTROL_ARGS_OPT)
 md_func(ControlSendText, (In, String, Keys), MD_CONTROL_ARGS_OPT)
+#endif
 md_func(ControlSetChecked, (In, Int32, Value), MD_CONTROL_ARGS)
 md_func(ControlSetEnabled, (In, Int32, Value), MD_CONTROL_ARGS)
 md_func(ControlSetExStyle, (In, String, Value), MD_CONTROL_ARGS)
@@ -142,13 +144,17 @@ md_func_v(GuiCtrlFromHwnd, (In, UInt32, Hwnd), (Ret, Object, Gui))
 md_func_v(GuiFromHwnd, (In, UInt32, Hwnd), (In_Opt, Bool32, Recurse), (Ret, Object, Gui))
 #endif
 
+#ifdef CONFIG_HOOKS
 md_func(HotIf, (In_Opt, Variant, Criterion))
 md_func(HotIfWinActive, (In_Opt, String, WinTitle), (In_Opt, String, WinText))
 md_func(HotIfWinExist, (In_Opt, String, WinTitle), (In_Opt, String, WinText))
 md_func(HotIfWinNotActive, (In_Opt, String, WinTitle), (In_Opt, String, WinText))
 md_func(HotIfWinNotExist, (In_Opt, String, WinTitle), (In_Opt, String, WinText))
+#endif
 md_func_x(Hotkey, BIF_Hotkey, FResult, (In, String, KeyName), (In_Opt, Variant, Action), (In_Opt, String, Options))
+#ifdef CONFIG_HOOKS
 md_func_x(Hotstring, BIF_Hotstring, FResult, (In, String, String), (In_Opt, Variant, Replacement), (In_Opt, String, OnOffToggle), (Ret, Variant, RetVal))
+#endif
 
 md_func(IL_Add, (In, UIntPtr, ImageList), (In, String, Filename), (In_Opt, Int32, IconNumber), (In_Opt, Bool32, ResizeNonIcon), (Ret, Int32, Index))
 md_func_x(IL_Create, IL_Create, UIntPtr, (In_Opt, Int32, InitialCount), (In_Opt, Int32, GrowCount), (In_Opt, Bool32, LargeIcons))
@@ -164,8 +170,10 @@ md_func(IniWrite, (In, String, Value), (In, String, Path), (In, String, Section)
 
 md_func(InputBox, (In_Opt, String, Prompt), (In_Opt, String, Title), (In_Opt, String, Options), (In_Opt, String, Default), (Ret, Object, RetVal))
 
+#ifdef CONFIG_HOOKS
 md_func_v(InstallKeybdHook, (In_Opt, Bool32, Install), (In_Opt, Bool32, Force))
 md_func_v(InstallMouseHook, (In_Opt, Bool32, Install), (In_Opt, Bool32, Force))
+#endif
 
 md_func_x(IsLabel, IsLabel, Bool32, (In, String, Name))
 
@@ -194,6 +202,7 @@ md_func(MonitorGetName, (In_Opt, Int32, N), (Ret, String, RetVal))
 md_func_x(MonitorGetPrimary, MonitorGetPrimary, Int32, md_arg_none)
 md_func(MonitorGetWorkArea, (In_Opt, Int32, N), (Out_Opt, Int32, Left), (Out_Opt, Int32, Top), (Out_Opt, Int32, Right), (Out_Opt, Int32, Bottom), (Ret, Int32, RetVal))
 
+#ifdef CONFIG_SEND
 md_func(MouseClick,
 	(In_Opt, String, Button),
 	(In_Opt, Int32, X), (In_Opt, Int32, Y),
@@ -207,11 +216,14 @@ md_func(MouseClickDrag,
 	(In, Int32, X2), (In, Int32, Y2),
 	(In_Opt, Int32, Speed),
 	(In_Opt, String, Relative))
+#endif
 md_func(MouseGetPos, (Out_Opt, Int32, X), (Out_Opt, Int32, Y), (Out_Opt, Variant, Win), (Out_Opt, Variant, Control), (In_Opt, Int32, Flag))
+#ifdef CONFIG_SEND
 md_func(MouseMove,
 	(In, Int32, X), (In, Int32, Y),
 	(In_Opt, Int32, Speed),
 	(In_Opt, String, Relative))
+#endif
 
 md_func(MsgBox, (In_Opt, String, Text), (In_Opt, String, Title), (In_Opt, String, Options), (Ret, String, RetVal))
 
@@ -258,29 +270,41 @@ md_func(Run, (In, String, Target), (In_Opt, String, WorkingDir), (In_Opt, String
 md_func_v(RunAs, (In_Opt, String, User), (In_Opt, String, Password), (In_Opt, String, Domain))
 #endif
 
+#ifdef CONFIG_SEND
 md_func_v(Send, (In, String, Keys))
 md_func_v(SendEvent, (In, String, Keys))
 md_func_v(SendInput, (In, String, Keys))
 md_func(SendLevel, (In, Int32, Level), (Ret, Int32, RetVal))
+#endif
 
 #undef SendMessage
 md_func_x(SendMessage, ScriptSendMessage, FResult, (In, UInt32, Msg), (In_Opt, Variant, wParam), (In_Opt, Variant, lParam), MD_CONTROL_ARGS_OPT, (In_Opt, Int32, Timeout), (Ret, UIntPtr, RetVal))
 
+#ifdef CONFIG_SEND
 md_func(SendMode, (In, String, Mode), (Ret, Variant, RetVal))
+#ifdef CONFIG_HOOKS
 md_func_v(SendPlay, (In, String, Keys))
+#endif
 md_func_v(SendText, (In, String, Text))
+#endif
 
+#ifdef CONFIG_SEND
 md_func(SetCapsLockState, (In_Opt, String, State))
+#endif
 md_func(SetControlDelay, (In, Int32, Delay), (Ret, Int32, RetVal))
+#ifdef CONFIG_SEND
 md_func(SetDefaultMouseSpeed, (In, Int32, Speed), (Ret, Int32, RetVal))
 md_func(SetKeyDelay, (In_Opt, Int32, Delay), (In_Opt, Int32, Duration), (In_Opt, String, Mode))
 md_func(SetMouseDelay, (In, Int32, Delay), (In_Opt, String, Mode), (Ret, Int32, RetVal))
 md_func(SetNumLockState, (In_Opt, String, State))
+#endif
 #ifdef CONFIG_REGISTRY
 md_func(SetRegView, (In, String, RegView), (Ret, Variant, RetVal))
 #endif
+#ifdef CONFIG_SEND
 md_func(SetScrollLockState, (In_Opt, String, State))
 md_func_v(SetStoreCapsLockMode, (In, Bool32, Mode), (Ret, Bool32, RetVal))
+#endif
 
 md_func(SetTimer, (In_Opt, Object, Function), (In_Opt, Int64, Period), (In_Opt, Int32, Priority))
 

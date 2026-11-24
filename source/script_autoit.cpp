@@ -1815,6 +1815,7 @@ void Util_WinKill(HWND hWnd)
 
 
 
+#ifdef CONFIG_SEND
 void DoIncrementalMouseMove(int aX1, int aY1, int aX2, int aY2, int aSpeed)
 // aX1 and aY1 are the starting coordinates, and "2" are the destination coordinates.
 // Caller has ensured that aSpeed is in the range 0 to 100, inclusive.
@@ -1876,6 +1877,7 @@ void DoIncrementalMouseMove(int aX1, int aY1, int aX2, int aY2, int aSpeed)
 		// especially with the mouse_event() method vs. SendInput/Play.
 	} // while()
 }
+#endif // CONFIG_SEND
 
 
 

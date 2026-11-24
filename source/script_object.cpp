@@ -3141,8 +3141,10 @@ void Object::CreateRootPrototypes()
 		{_T("Gui"), &GuiType::sPrototype, NewObject<GuiType>
 			, GuiType::sMembers, GuiType::sMemberCount},
 #endif
+#ifdef CONFIG_HOOKS
 		{_T("InputHook"), &InputObject::sPrototype, NewObject<InputObject>
 			, InputObject::sMembers, InputObject::sMemberCount},
+#endif
 		{_T("Map"), &Map::sPrototype, NewObject<Map>
 			, Map::sMembers, _countof(Map::sMembers)},
 		{_T("Menu"), &UserMenu::sPrototype, NewObject<UserMenu>

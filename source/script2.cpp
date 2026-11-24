@@ -859,6 +859,7 @@ bif_impl FResult KeyHistory(optl<int> aMaxEvents)
 	int value = *aMaxEvents;
 	if (value < 0 || value > 500)
 		return FR_E_ARG(0);
+#ifdef CONFIG_HOOKS
 	// GetHookStatus() only has a limited size buffer in which to transcribe the keystrokes.
 	// 500 events is about what you would expect to fit in a 32 KB buffer (in the unlikely
 	// event that the transcribed events create too much text, the text will be truncated,
@@ -867,6 +868,10 @@ bif_impl FResult KeyHistory(optl<int> aMaxEvents)
 		PostThreadMessage(g_HookThreadID, AHK_HOOK_SET_KEYHISTORY, value, 0);
 	else
 		SetKeyHistoryMax(value);
+#else
+	if (value > 0)
+		return FR_E_FAILED;
+#endif // CONFIG_HOOKS
 	return OK;
 }
 
@@ -1782,6 +1787,7 @@ bif_impl FResult FileSelect(optl<StrArg> aOptions, optl<StrArg> aWorkingDir, opt
 // Keyboard Functions //
 ////////////////////////
 
+#ifdef CONFIG_SEND
 FResult SetToggleState(vk_type aVK, ToggleValueType &ForceLock, optl<StrArg> aToggleText)
 {
 	ToggleValueType toggle = Line::ConvertOnOffAlways(aToggleText.value_or_null(), NEUTRAL);
@@ -1796,6 +1802,7 @@ FResult SetToggleState(vk_type aVK, ToggleValueType &ForceLock, optl<StrArg> aTo
 		ForceLock = NEUTRAL;
 		ToggleKeyState(aVK, toggle);
 		break;
+#ifdef CONFIG_HOOKS
 	case ALWAYS_ON:
 	case ALWAYS_OFF:
 		ForceLock = (toggle == ALWAYS_ON) ? TOGGLED_ON : TOGGLED_OFF; // Must do this first.
@@ -1805,6 +1812,7 @@ FResult SetToggleState(vk_type aVK, ToggleValueType &ForceLock, optl<StrArg> aTo
 		// that may introduce quite a bit of complexity):
 		Hotkey::InstallKeybdHook();
 		break;
+#endif // CONFIG_HOOKS
 	case NEUTRAL:
 		// Note: No attempt is made to detect whether the keybd hook should be deinstalled
 		// because it's no longer needed due to this change.  That would require some 
@@ -1817,6 +1825,7 @@ FResult SetToggleState(vk_type aVK, ToggleValueType &ForceLock, optl<StrArg> aTo
 	}
 	return OK;
 }
+#endif // CONFIG_SEND
 
 
 
@@ -1996,6 +2005,7 @@ bif_impl void Persistent(optl<BOOL> aNewValue, BOOL &aOldValue)
 }
 
 
+#ifdef CONFIG_HOOKS
 
 static void InstallHook(optl<BOOL> aInstalling, optl<BOOL> aUseForce, HookType which_hook)
 {
@@ -2020,6 +2030,8 @@ bif_impl void InstallMouseHook(optl<BOOL> aInstalling, optl<BOOL> aUseForce)
 {
 	InstallHook(aInstalling, aUseForce, HOOK_MOUSE);
 }
+
+#endif // CONFIG_HOOKS
 
 
 
@@ -3818,6 +3830,7 @@ bool ScriptGetKeyState(vk_type aVK, KeyStateTypes aKeyStateType)
 		}
 		else // keyboard
 		{
+#ifdef CONFIG_HOOKS
 			if (g_KeybdHook)
 			{
 				// Since the hook is installed, use its value rather than that from
@@ -3829,6 +3842,7 @@ bool ScriptGetKeyState(vk_type aVK, KeyStateTypes aKeyStateType)
 				return g_PhysicalKeyState[aVK] & STATE_DOWN;
 			}
 			else
+#endif // CONFIG_HOOKS
 				return IsKeyDownAsync(aVK);
 		}
 	} // switch()
