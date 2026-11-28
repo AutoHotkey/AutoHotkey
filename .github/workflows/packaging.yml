@@ -43,5 +43,6 @@ jobs:
     - uses: actions/upload-artifact@v7
       with:
         name: AutoHotkey.zip
-        path: packaging\content\*
+        path: packaging\content\AutoHotkey.zip
         overwrite: true
+        archive: false
