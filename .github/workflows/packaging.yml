@@ -41,6 +41,12 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         $v = (Get-Item "packaging\AutoHotkey_setup.exe").VersionInfo.FileVersion
-        move packaging\AutoHotkey_setup.exe AutoHotkey_$v_setup.exe
+        
+        move packaging\AutoHotkey_setup.exe AutoHotkey_${v}_setup.exe
         move packaging\content\AutoHotkey.zip AutoHotkey_$v.zip
-        gh release create -d --notes-from-tag AutoHotkey_$v.zip AutoHotkey_$v_setup.exe
+        
+        $changes = [Regex]::Match((Get-Content "help\docs\ChangeLog.htm" -Raw), '<h2 id="v' + $v + '".*\r\n(?s)(.*?)(?=<h2)').Groups[1].Value
+        $docv = if ($v.StartsWith("2.1-alpha")) {'alpha'} else {'v2'}
+        $changes = $changes -replace '(?<=href=")(?!\w*:)', ('https://www.autohotkey.com/docs/' + $docv)
+        
+        $changes | gh release create -d -F - -t v$v v$v AutoHotkey_$v.zip AutoHotkey_${v}_setup.exe
