@@ -1,10 +1,12 @@
-name: Build installer package
+name: Build draft release
 
 on:
   push:
+    tags:
+      - 'v[0-9]+.*'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -33,16 +35,12 @@ jobs:
     - name: Assemble setup exe
       timeout-minutes: 1
       run: bin\AutoHotkey32.exe packaging\make-setup.ahk
-    
-    - uses: actions/upload-artifact@v7
-      with:
-        name: AutoHotkey_setup.exe
-        path: packaging\AutoHotkey_setup.exe
-        overwrite: true
 
-    - uses: actions/upload-artifact@v7
-      with:
-        name: AutoHotkey.zip
-        path: packaging\content\AutoHotkey.zip
-        overwrite: true
-        archive: false
+    - name: Create draft release
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        $v = (Get-Item "packaging\AutoHotkey_setup.exe").VersionInfo.FileVersion
+        move packaging\AutoHotkey_setup.exe AutoHotkey_$v_setup.exe
+        move packaging\content\AutoHotkey.zip AutoHotkey_$v.zip
+        gh release create -d --notes-from-tag AutoHotkey_$v.zip AutoHotkey_$v_setup.exe
