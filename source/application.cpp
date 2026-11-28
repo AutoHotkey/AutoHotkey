@@ -193,7 +193,9 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 	bool empty_the_queue_via_peek = false;
 	int messages_received = 0; // This is used to ensure we Sleep() at least a minimal amount if no messages are received.
 
+#ifdef CONFIG_GUI
 	bool msg_was_handled;
+#endif
 	HWND fore_window, focused_control, criterion_found_hwnd;
 	TCHAR wnd_class_name[32];
 	UserMenuItem *menu_item;
@@ -202,8 +204,13 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 	USHORT variant_id;
 	HotkeyVariant *variant;
 	int priority;
+#ifdef CONFIG_HOOKS
 	Hotstring *hs;
+#else
+	const Hotstring *hs = nullptr; // Suppress a warning; minimize #ifdef noise.
+#endif
 	GuiType *pgui; // This is just a temp variable and should not be referred to once the below has been determined.
+#ifdef CONFIG_GUI
 	GuiControlType *pcontrol, *ptab_control;
 	GuiIndexType gui_control_index;
 	GuiEventType gui_action;
@@ -216,8 +223,11 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 	ExprTokenType gui_event_args[6]; // Current maximum number of arguments for Gui event handlers.
 	int gui_event_arg_count;
 	POINT gui_point;
+#endif
 	HDROP hdrop_to_free;
+#ifdef CONFIG_HOOKS
 	input_type *input_hook;
+#endif
 	LRESULT msg_reply;
 	BOOL peek_result;
 	MSG msg;
@@ -461,6 +471,7 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 		// range messages below already checked msg.hwnd to ensure it is one of our messages.
 		// UPDATE: Mouse messages must also be passed through IsDialogMessage() so that clicking
 		// a Button will temporarily apply the BS_DEFPUSHBUTTON style.
+#ifdef CONFIG_GUI
 		if (g_firstGui // Checked first to help performance, since all messages must come through this bottleneck.
 			&& (msg.message >= WM_KEYFIRST && msg.message <= WM_KEYLAST
 				|| msg.message >= WM_MOUSEFIRST && msg.message <= WM_MOUSELAST)
@@ -601,6 +612,7 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 					continue; // Continue with the main message loop.
 			}
 		} // if (keyboard or mouse message posted to GUI)
+#endif // CONFIG_GUI
 
 		// v1.0.44: There's no reason to call TRANSLATE_AHK_MSG here because all WM_COMMNOTIFY messages
 		// are sent to g_hWnd. Thus, our call to DispatchMessage() later below will route such messages to
@@ -613,7 +625,9 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 		// g->AllowThreadToBeInterrupted is false.
 		case AHK_HOOK_HOTKEY:  // Sent from this app's keyboard or mouse hook.
 		case AHK_HOTSTRING:    // Sent from keybd hook to activate a non-auto-replace hotstring.
+#ifdef CONFIG_CLIPBOARD
 		case AHK_CLIPBOARD_CHANGE:
+#endif
 			// This extra handling is present because common controls and perhaps other OS features tend
 			// to use WM_USER+NN messages, a practice that will probably be even more common in the future.
 			// To cut down on message conflicts, dispatch such messages whenever their HWND isn't a what
@@ -634,6 +648,9 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 			switch(msg.message)
 			{
 			case AHK_GUI_ACTION: // Listed first for performance.
+#ifndef CONFIG_GUI
+				goto break_out_of_main_switch; // No Gui support: must be some other window's WM_USER message, so dispatch it.
+#else
 				// Assume that it is possible that this message's GUI window has been destroyed
 				// (and maybe even recreated) since the time the msg was posted.  If this can happen,
 				// that's another reason for finding which GUI this control is associate with (it also
@@ -719,8 +736,12 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 				}
 				priority = 0;  // Always use default for now.
 				break; // case AHK_GUI_ACTION
+#endif // CONFIG_GUI
 
 			case AHK_USER_MENU: // user-defined menu item
+#ifndef CONFIG_GUI
+				pgui = NULL; // No Gui menu bars without Gui support.
+#else
 				if (msg.wParam) // Poster specified that this menu item was from a gui's menu bar (since wParam is unsigned, any incoming -1 is seen as greater than max).
 				{
 					// The menu type is passed with the message so that its value will be in sync with
@@ -734,6 +755,7 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 				}
 				else
 					pgui = NULL; // Set for use in later sections.
+#endif
 				if (   !(menu_item = g_script.FindMenuItemByID((UINT)msg.lParam))   ) // Item not found.
 					continue; // ignore the msg
 				// And just in case a menu item that lacks a label (such as a separator) is ever
@@ -746,6 +768,7 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 				priority = menu_item->mPriority;
 				break;
 
+#ifdef CONFIG_HOOKS
 			case AHK_HOTSTRING:
 				if (msg.wParam >= Hotstring::sHotstringCount) // Invalid hotstring ID (perhaps spoofed by external app)
 					continue; // Do nothing.
@@ -781,13 +804,17 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 				g_script.mEndChar = hs->mEndCharRequired ? (TCHAR)LOWORD(msg.lParam) : 0; // v1.0.48.04: Explicitly set 0 when hs->mEndCharRequired==false because LOWORD is used for something else in that case.
 				priority = hs->mPriority;
 				break;
+#endif // CONFIG_HOOKS
 
+#ifdef CONFIG_CLIPBOARD
 			case AHK_CLIPBOARD_CHANGE: // Due to the registration of an OnClipboardChange function in the script.
 				if (g_script.mOnClipboardChangeIsRunning)
 					continue;
 				priority = 0;  // Always use default for now.
 				break;
+#endif
 
+#ifdef CONFIG_HOOKS
 			case AHK_INPUT_END:
 				input_hook = InputRelease((input_type *)msg.wParam); // The function will verify that it is a valid input_type pointer.
 				if (!input_hook)
@@ -807,6 +834,7 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 					continue;
 				priority = 0;
 				break;
+#endif // CONFIG_HOOKS
 
 			default: // hotkey
 				hk_id = msg.wParam & HOTKEY_ID_MASK;
@@ -915,8 +943,10 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 					DragFinish(hdrop_to_free); // Since the drop-thread will not be launched, free the memory.
 					pgui->mHdrop = NULL; // Indicate that this GUI window is ready for another drop.
 				}
+#ifdef CONFIG_HOOKS
 				if (msg.message == AHK_INPUT_END)
 					input_hook->ScriptObject->Release();
+#endif
 				continue;
 				// If the above "continued", it seems best not to re-queue/buffer the key since
 				// it might be a while before the number of threads drops back below the limit.
@@ -930,8 +960,10 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 					DragFinish(hdrop_to_free); // Since the drop-thread will not be launched, free the memory.
 					pgui->mHdrop = NULL; // Indicate that this GUI window is ready for another drop.
 				}
+#ifdef CONFIG_HOOKS
 				if (msg.message == AHK_INPUT_END)
 					input_hook->ScriptObject->Release();
+#endif
 				continue;
 			}
 
@@ -1012,6 +1044,7 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 
 			switch (msg.message)
 			{
+#ifdef CONFIG_GUI
 			case AHK_GUI_ACTION: // Listed first for performance.
 			{
 #define EVT_ARG_ADD(_value) gui_event_args[gui_event_arg_count++].SetValue(_value)
@@ -1212,6 +1245,7 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 				pgui->Release();
 				break;
 			} // case AHK_GUI_ACTION
+#endif // CONFIG_GUI
 
 			case AHK_USER_MENU: // user-defined menu item
 			{
@@ -1244,13 +1278,16 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 				break;
 			}
 
+#ifdef CONFIG_HOOKS
 			case AHK_HOTSTRING:
 				g.hWndLastUsed = criterion_found_hwnd; // v1.0.42. Even if the window is invalid for some reason, IsWindow() and such are called whenever the script accesses it (GetValidLastUsedWindow()).
 				g.SendLevel = hs->mInputLevel;
 				g.HotCriterion = hs->mHotCriterion; // v2: Let the Hotkey command use the criterion of this hotstring by default.
 				hs->PerformInNewThreadMadeByCaller();
 				break;
+#endif // CONFIG_HOOKS
 
+#ifdef CONFIG_CLIPBOARD
 			case AHK_CLIPBOARD_CHANGE:
 			{
 				int type = CountClipboardFormats() ? (IsClipboardFormatAvailable(CF_NATIVETEXT) || IsClipboardFormatAvailable(CF_HDROP) ? 1 : 2) : 0;
@@ -1262,7 +1299,9 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 				g_script.mOnClipboardChangeIsRunning = false;
 				break;
 			}
+#endif // CONFIG_CLIPBOARD
 
+#ifdef CONFIG_HOOKS
 			case AHK_INPUT_END:
 			{
 				ExprTokenType param = input_hook->ScriptObject;
@@ -1296,6 +1335,7 @@ bool MsgSleep(int aSleepDuration, MessageMode aMode)
 				IObjectPtr(input_hook->ScriptObject->onChar)->ExecuteInNewThread(_T("InputHook"), params, _countof(params));
 				break;
 			}
+#endif // CONFIG_HOOKS
 
 			default: // hotkey
 				if (IS_WHEEL_VK(hk->mVK)) // If this is true then also: msg.message==AHK_HOOK_HOTKEY
@@ -2034,6 +2074,8 @@ VOID CALLBACK MsgBoxTimeout(HWND hWnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime
 
 
 
+#ifdef CONFIG_HOOKS
+
 VOID CALLBACK InputTimeout(HWND hWnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime)
 {
 	int new_timer_period = 0;
@@ -2053,6 +2095,8 @@ VOID CALLBACK InputTimeout(HWND hWnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime)
 	else
 		KILL_INPUT_TIMER
 }
+
+#endif // CONFIG_HOOKS
 
 
 

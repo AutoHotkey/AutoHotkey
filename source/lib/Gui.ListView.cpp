@@ -17,6 +17,9 @@ GNU General Public License for more details.
 #include "stdafx.h"
 #include "script.h"
 
+#ifdef CONFIG_GUI
+#ifdef CONFIG_GUI_ADV
+
 
 
 #define CTRL_THROW_IF_DESTROYED if (!hwnd) return ControlDestroyedError()
@@ -760,3 +763,5 @@ FResult GuiControlType::LV_SetImageList(UINT_PTR aImageListID, optl<int> aIconTy
 	aRetVal = (UINT_PTR)ListView_SetImageList(hwnd, himl, list_type);
 	return OK;
 }
+#endif // CONFIG_GUI_ADV
+#endif // CONFIG_GUI

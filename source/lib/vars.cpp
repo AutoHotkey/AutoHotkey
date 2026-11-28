@@ -136,6 +136,8 @@ bif_impl FResult SetControlDelay(int aDelay, int &aRetVal)
 
 
 
+#ifdef CONFIG_CLIPBOARD
+
 BIV_DECL_R(BIV_Clipboard)
 {
 	auto length = g_clip.Get();
@@ -168,6 +170,8 @@ BIV_DECL_W(BIV_Clipboard_Set)
 	if (!g_clip.Set(aBuf, aLength))
 		_f_return_FAIL;
 }
+
+#endif // CONFIG_CLIPBOARD
 
 
 BIV_DECL_R(BIV_MMM_DDD)

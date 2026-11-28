@@ -15,6 +15,9 @@ GNU General Public License for more details.
 */
 
 #include "stdafx.h" // pre-compiled headers
+
+#ifdef CONFIG_CLIPBOARD
+
 #include "clipboard.h"
 #include "globaldata.h"  // for g_script.ScriptError() and g_ClipboardTimeout
 #include "application.h" // for MsgSleep()
@@ -471,3 +474,6 @@ ResultType Clipboard::Open()
 		SLEEP_WITHOUT_INTERRUPTION(INTERVAL_UNSPECIFIED)
 	}
 }
+
+
+#endif // CONFIG_CLIPBOARD

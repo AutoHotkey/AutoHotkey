@@ -16,6 +16,8 @@ GNU General Public License for more details.
 
 #include "stdafx.h" // pre-compiled headers
 
+#ifdef CONFIG_HOOKS
+
 #include "globaldata.h"
 #include "application.h"
 
@@ -543,3 +545,5 @@ input_type *InputFind(InputObject *object)
 			return input;
 	return NULL;
 }
+
+#endif // CONFIG_HOOKS
