@@ -23,7 +23,7 @@ jobs:
     - name: Build interpreter binaries
       run: |
         msbuild AutoHotkeyx.sln /m /p:Configuration=Release /p:Platform=Win32
-        msbuild AutoHotkeyx.sln /m /p:Configuration=Release(installer) /p:Platform=Win32
+        msbuild AutoHotkeyx.sln /m /p:Configuration=Release`(installer`) /p:Platform=Win32
         msbuild AutoHotkeyx.sln /m /p:Configuration=Release /p:Platform=x64
 
     - name: Build help file
