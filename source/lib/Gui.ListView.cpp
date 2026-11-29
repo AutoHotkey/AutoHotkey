@@ -18,6 +18,9 @@ GNU General Public License for more details.
 #include "script.h"
 #include "script_gui.h"
 
+#ifdef CONFIG_GUI
+#ifdef CONFIG_GUI_ADV
+
 
 
 #define CTRL_THROW_IF_DESTROYED if (!hwnd) return ControlDestroyedError()
@@ -772,3 +775,8 @@ void GuiControlType::RescaleListViewColumns(int aNumerator, int aDenominator)
 	for (int i = 0; i < lv_attrib.col_count; ++i)
 		ListView_SetColumnWidth(hwnd, i, MulDiv(ListView_GetColumnWidth(hwnd, i), aNumerator, aDenominator));
 }
+
+
+
+#endif // CONFIG_GUI_ADV
+#endif // CONFIG_GUI

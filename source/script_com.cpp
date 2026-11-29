@@ -7,6 +7,7 @@
 #include "script_gui.h"
 #include <DispEx.h>
 
+#ifdef CONFIG_COM
 
 // IID__IObject -- .NET's System.Object:
 const IID IID__Object = {0x65074F7F, 0x63C0, 0x304E, 0xAF, 0x0A, 0xD5, 0x17, 0x41, 0xCB, 0x4A, 0x8D};
@@ -1977,3 +1978,43 @@ STDMETHODIMP IObjectComCompatible::Invoke(DISPID dispIdMember, REFIID riid, LCID
 
 	return result_to_return;
 }
+
+#else // !CONFIG_COM
+
+// Every script object derives from IObjectComCompatible, so these must still exist.
+// Minimal versions: objects remain valid IUnknowns but expose no IDispatch behaviour.
+STDMETHODIMP IObjectComCompatible::QueryInterface(REFIID riid, void **ppv)
+{
+	if (riid == IID_IUnknown)
+	{
+		AddRef();
+		*ppv = this;
+		return S_OK;
+	}
+	*ppv = NULL;
+	return E_NOINTERFACE;
+}
+
+STDMETHODIMP IObjectComCompatible::GetTypeInfoCount(UINT *pctinfo)
+{
+	*pctinfo = 0;
+	return S_OK;
+}
+
+STDMETHODIMP IObjectComCompatible::GetTypeInfo(UINT itinfo, LCID lcid, ITypeInfo **pptinfo)
+{
+	*pptinfo = NULL;
+	return E_NOTIMPL;
+}
+
+STDMETHODIMP IObjectComCompatible::GetIDsOfNames(REFIID riid, LPOLESTR *rgszNames, UINT cNames, LCID lcid, DISPID *rgDispId)
+{
+	return E_NOTIMPL;
+}
+
+STDMETHODIMP IObjectComCompatible::Invoke(DISPID dispIdMember, REFIID riid, LCID lcid, WORD wFlags, DISPPARAMS *pDispParams, VARIANT *pVarResult, EXCEPINFO *pExcepInfo, UINT *puArgErr)
+{
+	return E_NOTIMPL;
+}
+
+#endif // CONFIG_COM

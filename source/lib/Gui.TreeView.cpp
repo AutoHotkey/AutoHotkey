@@ -19,6 +19,9 @@ GNU General Public License for more details.
 #include "script_gui.h"
 #include "script_func_impl.h"
 
+#ifdef CONFIG_GUI
+#ifdef CONFIG_GUI_ADV
+
 
 
 #define CTRL_THROW_IF_DESTROYED if (!hwnd) return ControlDestroyedError()
@@ -480,3 +483,5 @@ FResult GuiControlType::TV_SetImageList(UINT_PTR aImageListID, optl<int> aIconTy
 	aRetVal = (UINT_PTR)TreeView_SetImageList(hwnd, himl, list_type);
 	return OK;
 }
+#endif // CONFIG_GUI_ADV
+#endif // CONFIG_GUI

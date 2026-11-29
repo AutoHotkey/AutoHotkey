@@ -146,31 +146,6 @@ bif_impl FResult SysGetIPAddresses(IObject *&aRetVal)
 
 
 
-BIV_DECL_R(BIV_IsAdmin)
-{
-	bool result = false;  // Default.
-	SC_HANDLE h = OpenSCManager(NULL, NULL, SC_MANAGER_LOCK);
-	if (h)
-	{
-		SC_LOCK lock = LockServiceDatabase(h);
-		if (lock)
-		{
-			UnlockServiceDatabase(lock);
-			result = true; // Current user is admin.
-		}
-		else
-		{
-			DWORD lastErr = GetLastError();
-			if (lastErr == ERROR_SERVICE_DATABASE_LOCKED)
-				result = true; // Current user is admin.
-		}
-		CloseServiceHandle(h);
-	}
-	_f_return_b(result);
-}
-
-
-
 bif_impl FResult PixelGetColor(int aX, int aY, optl<StrArg> aMode, StrRet &aRetVal)
 {
 	LPTSTR buf = aRetVal.CallerBuf();
@@ -1859,6 +1834,7 @@ void Util_WinKill(HWND hWnd)
 
 
 
+#ifdef CONFIG_SEND
 void DoIncrementalMouseMove(int aX1, int aY1, int aX2, int aY2, int aSpeed)
 // aX1 and aY1 are the starting coordinates, and "2" are the destination coordinates.
 // Caller has ensured that aSpeed is in the range 0 to 100, inclusive.
@@ -1920,6 +1896,7 @@ void DoIncrementalMouseMove(int aX1, int aY1, int aX2, int aY2, int aSpeed)
 		// especially with the mouse_event() method vs. SendInput/Play.
 	} // while()
 }
+#endif // CONFIG_SEND
 
 
 

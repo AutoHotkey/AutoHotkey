@@ -9,10 +9,12 @@
     <ConfigSC>false</ConfigSC>
     <ConfigMinSize>false</ConfigMinSize>
     <ConfigDll>false</ConfigDll>
+    <ConfigInstaller>false</ConfigInstaller>
     <ConfigRelease Condition="$(Configuration.Contains('Release'))">true</ConfigRelease>
     <ConfigDebug Condition="$(Configuration.Contains('ebug'))">true</ConfigDebug>
     <ConfigSC Condition="$(Configuration.Contains('Self-contained'))">true</ConfigSC>
     <ConfigDll Condition="$(Configuration.Contains('.dll'))">true</ConfigDll>
+    <ConfigInstaller Condition="$(Configuration.Contains('installer'))">true</ConfigInstaller>
     
     <!-- CharacterSet may be set on command-line:
       MSBuild AutoHotkeyx.sln /p:Configuration=Release;CharacterSet=MultiByte -->
@@ -41,6 +43,11 @@
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       
     </ClCompile>
+    <!-- link UCRT dynamically, although the C++ components may be statically linked --> 
+    <Link Condition="!$(ConfigDebug)">
+      <AdditionalDependencies>ucrt.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <IgnoreSpecificDefaultLibraries>libucrt.lib;%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
+    </Link>
   </ItemDefinitionGroup>
   
   <!-- misc optimizations -->
@@ -69,10 +76,9 @@
     <LinkIncremental>false</LinkIncremental>
   </PropertyGroup>
   
-  <!-- minimum size: dynamically-linked crt, favor size over speed -->
+  <!-- minimum size: favor size over speed -->
   <ItemDefinitionGroup Condition="$(ConfigMinSize)">
     <ClCompile>
-      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <Optimization>MinSpace</Optimization>
     </ClCompile>
     <Link>
@@ -90,6 +96,8 @@
     </ClCompile>
     <Link> <!-- note linker settings don't apply to lib_pcre -->
       <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>ucrtd.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <IgnoreSpecificDefaultLibraries>libucrtd.lib;%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
     </Link>
   </ItemDefinitionGroup>
   

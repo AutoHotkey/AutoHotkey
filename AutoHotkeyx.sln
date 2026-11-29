@@ -1,7 +1,7 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
-# Visual Studio Version 17
-VisualStudioVersion = 17.4.33205.214
+# Visual Studio Version 18
+VisualStudioVersion = 18.10.12224.181 stable
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "AutoHotkeyx", "AutoHotkeyx.vcxproj", "{76EFDEE3-81CF-4ADA-94DC-EA5509FF6FFC}"
 EndProject
@@ -13,6 +13,8 @@ Global
 		Debug.dll|x64 = Debug.dll|x64
 		Debug|Win32 = Debug|Win32
 		Debug|x64 = Debug|x64
+		Release(installer)|Win32 = Release(installer)|Win32
+		Release(installer)|x64 = Release(installer)|x64
 		Release.dll|Win32 = Release.dll|Win32
 		Release.dll|x64 = Release.dll|x64
 		Release|Win32 = Release|Win32
@@ -31,6 +33,9 @@ Global
 		{76EFDEE3-81CF-4ADA-94DC-EA5509FF6FFC}.Debug|Win32.Build.0 = Debug|Win32
 		{76EFDEE3-81CF-4ADA-94DC-EA5509FF6FFC}.Debug|x64.ActiveCfg = Debug|x64
 		{76EFDEE3-81CF-4ADA-94DC-EA5509FF6FFC}.Debug|x64.Build.0 = Debug|x64
+		{76EFDEE3-81CF-4ADA-94DC-EA5509FF6FFC}.Release(installer)|Win32.ActiveCfg = Release(installer)|Win32
+		{76EFDEE3-81CF-4ADA-94DC-EA5509FF6FFC}.Release(installer)|Win32.Build.0 = Release(installer)|Win32
+		{76EFDEE3-81CF-4ADA-94DC-EA5509FF6FFC}.Release(installer)|x64.ActiveCfg = Release(installer)|Win32
 		{76EFDEE3-81CF-4ADA-94DC-EA5509FF6FFC}.Release.dll|Win32.ActiveCfg = Release.dll|Win32
 		{76EFDEE3-81CF-4ADA-94DC-EA5509FF6FFC}.Release.dll|Win32.Build.0 = Release.dll|Win32
 		{76EFDEE3-81CF-4ADA-94DC-EA5509FF6FFC}.Release.dll|x64.ActiveCfg = Release.dll|x64
@@ -55,6 +60,10 @@ Global
 		{39037993-9571-4DF2-8E39-CD2909043574}.Debug|Win32.Build.0 = Debug|Win32
 		{39037993-9571-4DF2-8E39-CD2909043574}.Debug|x64.ActiveCfg = Debug|x64
 		{39037993-9571-4DF2-8E39-CD2909043574}.Debug|x64.Build.0 = Debug|x64
+		{39037993-9571-4DF2-8E39-CD2909043574}.Release(installer)|Win32.ActiveCfg = Release|Win32
+		{39037993-9571-4DF2-8E39-CD2909043574}.Release(installer)|Win32.Build.0 = Release|Win32
+		{39037993-9571-4DF2-8E39-CD2909043574}.Release(installer)|x64.ActiveCfg = Release|x64
+		{39037993-9571-4DF2-8E39-CD2909043574}.Release(installer)|x64.Build.0 = Release|x64
 		{39037993-9571-4DF2-8E39-CD2909043574}.Release.dll|Win32.ActiveCfg = Release|Win32
 		{39037993-9571-4DF2-8E39-CD2909043574}.Release.dll|Win32.Build.0 = Release|Win32
 		{39037993-9571-4DF2-8E39-CD2909043574}.Release.dll|x64.ActiveCfg = Release|x64
@@ -75,6 +84,6 @@ Global
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
-		SolutionGuid = {DBF8DD38-93B7-4FCA-BFFC-FF166FCCD044}
+		SolutionGuid = {A6BC3A3A-D231-463C-BC76-AFFBD5B6BFD9}
 	EndGlobalSection
 EndGlobal

@@ -40,7 +40,10 @@ FuncEntry g_BIF[] =
 	BIF1(ATan2, 2, 2),
 	BIFn(Ceil, 1, 1, BIF_FloorCeil),
 	BIF1(Chr, 1, 1),
+#ifdef CONFIG_SEND
 	BIF1(Click, 0, 6),
+#endif
+#ifdef CONFIG_COM
 #ifdef ENABLE_DLLCALL
 	BIFn(ComCall, 2, NA, BIF_DllCall),
 #endif
@@ -52,6 +55,7 @@ FuncEntry g_BIF[] =
 	BIF1(ComObjQuery, 2, 3),
 	BIF1(ComObjType, 1, 2),
 	BIF1(ComObjValue, 1, 1),
+#endif
 	BIF1(Cos, 1, 1),
 	BIF1(DefineProp, 3, 3),
 #ifdef ENABLE_DLLCALL
@@ -106,21 +110,25 @@ FuncEntry g_BIF[] =
 	BIF1(Ord, 1, 1),
 	BIF1(Props, 1, 1),
 	BIF1(Random, 0, 2),
+#ifdef CONFIG_REGISTRY
 	BIFn(RegCreateKey, 0, 1, BIF_Reg),
 	BIFn(RegDelete, 0, 2, BIF_Reg),
 	BIFn(RegDeleteKey, 0, 1, BIF_Reg),
 	BIFn(RegRead, 0, 3, BIF_Reg),
 	BIFn(RegWrite, 1, 4, BIF_Reg),
+#endif
 	BIF1(Round, 1, 2),
 	BIFn(RTrim, 1, 2, BIF_Trim),
 	BIF1(Sin, 1, 1),
 	BIF1(Sort, 1, 3),
+#ifdef CONFIG_SOUND
 	BIFn(SoundGetInterface, 1, 3, BIF_Sound),
 	BIFn(SoundGetMute, 0, 2, BIF_Sound),
 	BIFn(SoundGetName, 0, 2, BIF_Sound),
 	BIFn(SoundGetVolume, 0, 2, BIF_Sound),
 	BIFn(SoundSetMute, 1, 3, BIF_Sound),
 	BIFn(SoundSetVolume, 1, 3, BIF_Sound),
+#endif
 	BIFn(Sqrt, 1, 1, BIF_SqrtLogLn),
 	BIF1(StrCompare, 2, 3),
 	BIFn(StrGet, 1, 3, BIF_StrGetPut),
@@ -160,7 +168,9 @@ VarEntry g_BIV_A[] =
 	A_w(AllowMainWindow),
 	A_x(AppData, BIV_SpecialFolderPath),
 	A_x(AppDataCommon, BIV_SpecialFolderPath),
+#ifdef CONFIG_CLIPBOARD
 	A_w(Clipboard),
+#endif
 	A_x(ComputerName, BIV_UserName_ComputerName),
 	A_(ComSpec),
 	A_wx(ControlDelay, BIV_xDelay, BIV_xDelay_Set),
@@ -244,7 +254,9 @@ VarEntry g_BIV_A[] =
 	A_x(NowUTC, BIV_Now),
 	A_(OSVersion),
 	A_(PriorHotkey),
+#ifdef CONFIG_HOOKS
 	A_(PriorKey),
+#endif
 	A_x(ProgramFiles, BIV_SpecialFolderPath),
 	A_x(Programs, BIV_SpecialFolderPath),
 	A_x(ProgramsCommon, BIV_SpecialFolderPath),
@@ -387,8 +399,10 @@ void Script::DestroyWindows()
 	if (mNIC.hWnd) // Tray icon is installed.
 		Shell_NotifyIcon(NIM_DELETE, &mNIC); // Remove it.
 
+#ifdef CONFIG_CLIPBOARD
 	if (mOnClipboardChange.Count()) // Remove from viewer chain.
 		EnableClipboardListener(false);
+#endif
 
 	// The following fixes being unable to paste text copied from an error dialog after the
 	// program exits (if it wasn't already pasted at least once), and may similarly be of
@@ -411,12 +425,14 @@ void Script::DestroyWindows()
 	// This is because one GUI window might get destroyed and take with it a menu bar that is still
 	// in use by an existing GUI window.  GuiType::Destroy() adheres to this philosophy by detaching
 	// its menu bar prior to destroying its window.
+#ifdef CONFIG_GUI
 	GuiType* gui;
 	while (gui = g_firstGui) // Destroy any remaining GUI windows (due to e.g. circular references). Also: assignment.
 		gui->Destroy();
 	for (i = 0; i < GuiType::sFontCount; ++i) // Now that GUI windows are gone, delete all GUI fonts.
 		if (GuiType::sFont[i].hfont)
 			DeleteObject(GuiType::sFont[i].hfont);
+#endif
 	// The above might attempt to delete an HFONT from GetStockObject(DEFAULT_GUI_FONT), etc.
 	// But that should be harmless:
 	// MSDN: "It is not necessary (but it is not harmful) to delete stock objects by calling DeleteObject."
@@ -775,6 +791,7 @@ void Script::SetMainWindowEditFont(UINT aDPI)
 
 
 
+#ifdef CONFIG_CLIPBOARD
 void Script::EnableClipboardListener(bool aEnable)
 {
 	static bool sEnabled = false;
@@ -786,6 +803,7 @@ void Script::EnableClipboardListener(bool aEnable)
 		RemoveClipboardFormatListener(g_hWnd);
 	sEnabled = aEnable;
 }
+#endif
 
 
 
@@ -883,6 +901,19 @@ bif_impl FResult TraySetIcon(optl<StrArg> aIconFile, optl<int> aIconNumber, optl
 		, aFreeze.has_value() ? aFreeze.value() ? TOGGLED_ON : TOGGLED_OFF : NEUTRAL) ? OK : FR_FAIL;
 }
 
+#ifdef CONFIG_GUI
+#define DestroyTrayIconsIfUnused GuiType::DestroyIconsIfUnused
+#else
+static void DestroyTrayIconsIfUnused(HICON ahIcon, HICON ahIconSmall)
+{
+	if (!ahIcon) // No Gui windows can be sharing the icon, so just destroy it.
+		return;
+	DestroyIcon(ahIcon);
+	if (ahIconSmall != ahIcon)
+		DestroyIcon(ahIconSmall);
+}
+#endif
+
 ResultType Script::SetTrayIcon(LPCTSTR aIconFile, int aIconNumber, ToggleValueType aFreezeIcon)
 {
 	bool force_update = false;
@@ -900,7 +931,7 @@ ResultType Script::SetTrayIcon(LPCTSTR aIconFile, int aIconNumber, ToggleValueTy
 	{
 		if (mCustomIcon)
 		{
-			GuiType::DestroyIconsIfUnused(mCustomIcon, mCustomIconSmall); // v1.0.37.07: Solves reports of Gui windows losing their icons.
+			DestroyTrayIconsIfUnused(mCustomIcon, mCustomIconSmall); // v1.0.37.07: Solves reports of Gui windows losing their icons.
 			// If the above doesn't destroy the icon, the GUI window(s) still using it are responsible for
 			// destroying it later.
 			mCustomIcon = NULL;  // To indicate that there is no custom icon.
@@ -966,7 +997,7 @@ ResultType Script::SetTrayIcon(LPCTSTR aIconFile, int aIconNumber, ToggleValueTy
 	SendMessage(g_hWnd, WM_SETICON, ICON_SMALL, (LPARAM)new_icon_small);
 	SendMessage(g_hWnd, WM_SETICON, ICON_BIG, (LPARAM)new_icon);
 
-	GuiType::DestroyIconsIfUnused(mCustomIcon, mCustomIconSmall); // This destroys it if non-NULL and it's not used by an GUI windows.
+	DestroyTrayIconsIfUnused(mCustomIcon, mCustomIconSmall); // This destroys it if non-NULL and it's not used by an GUI windows.
 
 	mCustomIcon = new_icon;
 	mCustomIconSmall = new_icon_small;
@@ -1123,9 +1154,11 @@ bool Script::IsPersistent()
 	//     right-clicks on the tray icon and showing some other menu, but replicating the Pause/Suspend
 	//     checkmarks and AddStandard() behaviour is surprisingly complicated.  By contrast, calling
 	//     Persistent() before/after adding the custom items is trivial.
+#ifdef CONFIG_GUI
 	for (GuiType* gui = g_firstGui; gui; gui = gui->mNextGui)
 		if (IsWindowVisible(gui->mHwnd)) // A GUI is visible.
 			return true;
+#endif
 	// Otherwise, none of the above conditions are true; but there might still be
 	// one or more script threads running.  Caller is responsible for checking that.
 	return false;
@@ -1991,6 +2024,7 @@ process_completed_line:
 			
 			if (hotstring_start)
 			{
+#ifdef CONFIG_HOOKS
 				if (!*hotstring_start)
 					return ScriptError(_T("This hotstring is missing its abbreviation."), buf); // Display buf vs. hotkey_flag in case the line is simply "::::".
 				// In the case of hotstrings, hotstring_start is the beginning of the hotstring itself,
@@ -2047,7 +2081,10 @@ process_completed_line:
 				}
 				else
 					replacement = hotkey_flag;
-				
+
+				if (!Hotstring::ValidOptions(hotstring_options, ':'))
+					return FAIL;
+
 				ConvertEscapeSequences(hotstring_start);
 				if (replacement)
 					ConvertEscapeSequences(hotkey_flag);
@@ -2057,6 +2094,9 @@ process_completed_line:
 				if (replacement)
 					goto continue_main_loop;
 				mPendingHotkey = Hotstring::shs[Hotstring::sHotstringCount-1]->mName; // For error-reporting.
+#else
+				return ScriptError(_T("Hotstring support was disabled at compile time."), buf);
+#endif // CONFIG_HOOKS
 			}
 			else // It's a hotkey vs. hotstring.
 			{
@@ -3625,7 +3665,8 @@ inline ResultType Script::IsDirective(LPTSTR aBuf)
 		if (!DerefInclude(include_path, parameter))
 			return FAIL;
 
-		DWORD attr = GetFileAttributes(include_path);
+		// Avoid file system queries for resource specifiers or stdin.
+		DWORD attr = *include_path != '*' ? GetFileAttributes(include_path) : 0;
 		if (attr != 0xFFFFFFFF && (attr & FILE_ATTRIBUTE_DIRECTORY)) // File exists and its a directory (possibly A_ScriptDir or A_AppData set above).
 		{
 			// v1.0.35.11 allow changing of load-time directory to increase flexibility.  This feature has
@@ -3727,12 +3768,14 @@ inline ResultType Script::IsDirective(LPTSTR aBuf)
 			return ScriptError(ERR_PARAM1_INVALID, aBuf);
 		return CONDITION_TRUE;
 	}
+#ifdef CONFIG_HOOKS
 	if (IS_DIRECTIVE_MATCH(_T("#UseHook")))
 	{
 		if (!ConvertDirectiveBool(parameter, g_ForceKeybdHook, true))
 			return ScriptError(ERR_PARAM1_INVALID, parameter);
 		return CONDITION_TRUE;
 	}
+#endif // CONFIG_HOOKS
 
 	// L4: Handle #HotIf (expression) directive.
 	if (IS_DIRECTIVE_MATCH(_T("#HotIf")))
@@ -3790,36 +3833,35 @@ inline ResultType Script::IsDirective(LPTSTR aBuf)
 		return CONDITION_TRUE;
 	}
 
+#ifdef CONFIG_HOOKS
 	if (IS_DIRECTIVE_MATCH(_T("#Hotstring")))
 	{
 		if (parameter)
 		{
-			LPTSTR suboption = tcscasestr(parameter, _T("EndChars"));
-			if (suboption)
+			if (!_tcsnicmp(parameter, _T("EndChars"), 8) && IS_SPACE_OR_TAB(parameter[8]))
 			{
 				// Since it's not realistic to have only a couple, spaces and literal tabs
 				// must be included in between other chars, e.g. `n `t has a space in between.
 				// Also, EndChar  \t  will have a space and a tab since there are two spaces
 				// after the word EndChar.
-				if (    !(parameter = StrChrAny(suboption, _T("\t ")))   )
-					return CONDITION_TRUE;
-				parameter++;
+				parameter += 9;
 				ConvertEscapeSequences(g_EndChars, _countof(g_EndChars), parameter, _tcslen(parameter));
 				return CONDITION_TRUE;
 			}
-			if (!_tcsnicmp(parameter, _T("NoMouse"), 7)) // v1.0.42.03
+			if (!_tcsicmp(parameter, _T("NoMouse"))) // v1.0.42.03
 			{
 				g_HSResetUponMouseClick = false;
 				return CONDITION_TRUE;
 			}
-			// Otherwise assume it's a list of options.  Note that for compatibility with its
-			// other caller, it will stop at end-of-string or ':', whichever comes first.
+			if (!Hotstring::ValidOptions(parameter))
+				return FAIL;
 			Hotstring::ParseOptions(parameter, g_HSPriority, g_HSKeyDelay, g_HSSendMode, g_HSCaseSensitive
 				, g_HSConformToCase, g_HSDoBackspace, g_HSOmitEndChar, g_HSSendRaw, g_HSEndCharRequired
 				, g_HSDetectWhenInsideWord, g_HSDoReset, g_HSSameLineAction, g_SuspendExemptHS);
 		}
 		return CONDITION_TRUE;
 	}
+#endif // CONFIG_HOOKS
 
 	if (IS_DIRECTIVE_MATCH(_T("#MaxThreadsPerHotkey")))
 	{
@@ -3885,6 +3927,7 @@ inline ResultType Script::IsDirective(LPTSTR aBuf)
 		return CONDITION_TRUE;
 	}
 	
+#ifdef CONFIG_HOOKS
 	if (IS_DIRECTIVE_MATCH(_T("#InputLevel")))
 	{
 		// All hotkeys declared after this directive are assigned the specified InputLevel.
@@ -3900,6 +3943,7 @@ inline ResultType Script::IsDirective(LPTSTR aBuf)
 		g_InputLevel = group;
 		return CONDITION_TRUE;
 	}
+#endif // CONFIG_HOOKS
 
 	if (IS_DIRECTIVE_MATCH(_T("#Warn")))
 	{
@@ -4649,7 +4693,14 @@ ResultType Script::ParseAndAddLine(LPTSTR aLineText, ActionTypeType aActionType)
 			if (!_tcsicmp(_T("Files"), action_args))
 				aActionType = ACT_LOOP_FILE;
 			else if (!_tcsicmp(_T("Reg"), action_args))
+#ifdef CONFIG_REGISTRY
 				aActionType = ACT_LOOP_REG;
+#else
+			{
+				*cp = orig_char;
+				return ScriptError(_T("Loop Reg is not available in this build (registry support was removed)."), action_args);
+			}
+#endif
 			else if (!_tcsicmp(_T("Read"), action_args))
 				aActionType = ACT_LOOP_READ;
 			else if (!_tcsicmp(_T("Parse"), action_args))
@@ -8416,11 +8467,15 @@ ResultType Line::ExpressionToPostfix(ArgStruct &aArg, ExprTokenType *&aInfix)
 				case '~':
 					if (cp1 == '=')
 					{
+#ifndef CONFIG_REGEX
+						return LineError(_T("The ~= operator is not available in this build (RegEx support was removed)."), FAIL, cp);
+#else
 						++cp;
 						this_infix_item.callsite = new CallSite();
 						this_infix_item.callsite->func = ExprOp<Op_RegEx, 0>();
 						this_infix_item.callsite->param_count = 2;
 						this_infix_item.symbol = SYM_REGEXMATCH;
+#endif
 					}
 					else
 					// If what lies to its left is a CPARAN or OPERAND, SYM_CONCAT is not auto-inserted because:
@@ -9963,6 +10018,7 @@ ResultType Line::FinalizeExpression(ArgStruct &aArg)
 					}
 				}
 
+#ifdef ENABLE_DLLCALL
 				if (bif == &BIF_DllCall && param_count)
 				{
 					if (param[0]->symbol == SYM_STRING)
@@ -9971,6 +10027,7 @@ ResultType Line::FinalizeExpression(ArgStruct &aArg)
 							param[0]->SetValue((__int64)function);
 					}
 				}
+#endif
 			}
 			stack[stack_count++] = this_postfix;
 		} // SYM_FUNC
@@ -10459,6 +10516,7 @@ ResultType Line::ExecUntil(ExecUntilMode aMode, ResultToken *aResultToken, Line 
 				result = line->PerformLoopFilePattern(aResultToken, jump_to_line, until
 					, (file_loop_mode & ~FILE_LOOP_RECURSE), (file_loop_mode & FILE_LOOP_RECURSE), ARG1);
 				break;
+#ifdef CONFIG_REGISTRY
 			case ACT_LOOP_REG:
 				// This isn't the most efficient way to do things (e.g. the repeated calls to
 				// RegConvertRootKey()), but it the simplest way for now.  Optimization can
@@ -10479,6 +10537,7 @@ ResultType Line::ExecUntil(ExecUntilMode aMode, ResultToken *aResultToken, Line 
 					// failed earlier rather than here).
 					result = g_script.Win32Error();
 				break;
+#endif
 			}
 
 			// RESTORE THE PREVIOUS A_LOOPXXX VARIABLES.  If there isn't an outer loop, this will set them
@@ -12385,7 +12444,9 @@ void ToggleSuspendState()
 	// Even if there are some, it's possible that they are exempt from suspension so we wouldn't want to
 	// globally purge all messages anyway.
 	g_IsSuspended = !g_IsSuspended;
+#ifdef CONFIG_HOOKS
 	Hotstring::SuspendAll(g_IsSuspended);  // Must do this prior to ManifestAllHotkeysHotstringsHooks() to avoid incorrect removal of hook.
+#endif
 	Hotkey::ManifestAllHotkeysHotstringsHooks(); // Update the state of all hotkeys based on the complex interdependencies hotkeys have with each another.
 	g_script.UpdateTrayIcon();
 	CheckMenuItem(GetMenu(g_hWnd), ID_FILE_SUSPEND, g_IsSuspended ? MF_CHECKED : MF_UNCHECKED);
@@ -12842,7 +12903,9 @@ LPTSTR Script::ListKeyHistory(LPTSTR aBuf, int aBufSize) // aBufSize should be a
 			timer_list[--length] = '\0';  // Remove the last space if there was room enough for it to have been added.
 	}
 
+#if defined(CONFIG_HOOKS) || defined(CONFIG_SEND)
 	TCHAR LRtext[256];
+#endif
 	aBuf += sntprintf(aBuf, aBufSize,
 		_T("Window: %s")
 		//"\r\nBlocks: %u"
@@ -12864,11 +12927,20 @@ LPTSTR Script::ListKeyHistory(LPTSTR aBuf, int aBufSize) // aBufSize should be a
 		, g_nThreads > 1 ? _T(" (preempted: they will resume when the current thread finishes)") : _T("")
 		, g_nPausedThreads - (g_array[0].IsPaused && !mAutoExecSectionIsRunning)  // Historically thread #0 isn't counted as a paused thread unless the auto-exec section is running but paused.
 		, g_nThreads, g_nLayersNeedingTimer
-		, ModifiersLRToText(GetModifierLRState(true), LRtext));
+#if defined(CONFIG_HOOKS) || defined(CONFIG_SEND)
+		, ModifiersLRToText(GetModifierLRState(true), LRtext)
+#else
+		, _T("unsupported")
+#endif
+	);
+#ifdef CONFIG_HOOKS
 	GetHookStatus(aBuf, BUF_SPACE_REMAINING);
 	aBuf += _tcslen(aBuf); // Adjust for what GetHookStatus() wrote to the buffer.
 	return aBuf + sntprintf(aBuf, BUF_SPACE_REMAINING, g_KeyHistory ? _T("\r\nPress [F5] to refresh.")
 		: _T("\r\nKey History has been disabled via KeyHistory(0)."));
+#else
+	return aBuf + sntprintf(aBuf, BUF_SPACE_REMAINING, _T("\r\nHooks and KeyHistory were disabled at compile time."));
+#endif
 }
 
 

@@ -1,4 +1,7 @@
 #include "stdafx.h" // pre-compiled headers
+
+#ifdef CONFIG_HOOKS
+
 #include "defines.h"
 #include "globaldata.h"
 #include "script.h"
@@ -244,3 +247,5 @@ FResult InputObject::KeyOpt(StrArg keys, StrArg options)
 
 	return input.SetKeyFlags(keys, false, remove_flags, add_flags) ? OK : FR_FAIL;
 }
+
+#endif // CONFIG_HOOKS

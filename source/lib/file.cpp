@@ -867,6 +867,8 @@ bif_impl FResult FileGetTime(optl<StrArg> aPath, optl<StrArg> aWhichTime, StrRet
 
 
 
+#ifdef CONFIG_FILESETTIME
+
 BOOL FileSetTimeCallback(LPCTSTR aFilename, WIN32_FIND_DATA &aFile, void *aCallbackData);
 struct FileSetTimeData
 {
@@ -942,6 +944,8 @@ BOOL FileSetTimeCallback(LPCTSTR aFilename, WIN32_FIND_DATA &aFile, void *aCallb
 	CloseHandle(hFile);
 	return success;
 }
+
+#endif
 
 
 

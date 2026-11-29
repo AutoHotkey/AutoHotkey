@@ -23,6 +23,8 @@ GNU General Public License for more details.
 
 #include "script_func_impl.h"
 
+#ifdef CONFIG_REGEX
+
 
 struct RegExSearch
 {
@@ -1268,3 +1270,14 @@ BIF_DECL(Op_RegEx)
 	else
 		aResultToken.SetValue(found_pos);
 }
+
+
+#else // !CONFIG_REGEX
+
+// Used by window matching.  Unreachable in practice since ConvertTitleMatchMode() rejects "RegEx".
+LPCTSTR RegExMatch(LPCTSTR aHaystack, LPCTSTR aNeedleRegEx)
+{
+	return NULL;
+}
+
+#endif // CONFIG_REGEX

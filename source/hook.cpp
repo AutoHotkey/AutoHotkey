@@ -27,6 +27,11 @@ static HANDLE sMouseMutex = NULL;
 #define KEYBD_MUTEX_NAME _T("AHK Keybd")
 #define MOUSE_MUTEX_NAME _T("AHK Mouse")
 
+#ifdef CONFIG_HOOKS
+#ifndef CONFIG_SEND
+#error SEND support must be enabled if HOOKS are enabled.
+#endif
+
 // It's done the following way because:
 // It's unclear that zero is always an invalid thread ID (not even GetWindowThreadProcessId's
 // documentation gives any hint), so its safer to assume that a thread ID can be zero and yet still valid.
@@ -3782,13 +3787,17 @@ void ChangeHookState(Hotkey *aHK[], int aHK_count, HookType aWhichHook, HookType
 }
 
 
+#endif // CONFIG_HOOKS
 
 bool HookAdjustMaxHotkeys(Hotkey **&aHK, int &aCurrentMax, int aNewMax)
 {
 	Hotkey **new_shk = (Hotkey **)malloc(aNewMax * sizeof(Hotkey *));
 	if (!new_shk)
 		return false;
-	HotkeyIDType *new_hotkey_up = NULL;
+	HotkeyIDType *new_hotkey_up = nullptr;
+#ifndef CONFIG_HOOKS
+	HotkeyIDType *hotkey_up = nullptr;
+#endif
 	if (   hotkey_up // No allocation needed if the hooks haven't been active yet.
 		&& !(new_hotkey_up = (HotkeyIDType *)malloc(aNewMax * sizeof(HotkeyIDType)))   )
 	{
@@ -3817,6 +3826,7 @@ bool HookAdjustMaxHotkeys(Hotkey **&aHK, int &aCurrentMax, int aNewMax)
 	return true;
 }
 
+#ifdef CONFIG_HOOKS
 
 
 HotkeyIDType &CustomComboLast(HotkeyIDType *aFirst)
@@ -4056,6 +4066,7 @@ void AddRemoveHooks(HookType aHooksToBeActive, bool aChangeIsTemporary)
 }
 
 
+#endif // CONFIG_HOOKS
 
 bool SystemHasAnotherKeybdHook()
 {
@@ -4088,6 +4099,8 @@ bool SystemHasAnotherMouseHook()
 		CloseHandle(mutex);  // This facilitates other instances of the program getting the proper last_error value.
 	return last_error == ERROR_ALREADY_EXISTS;
 }
+
+#ifdef CONFIG_HOOKS
 
 
 
@@ -4427,3 +4440,23 @@ void WaitHookIdle()
 	while (!sHookSyncd)
 		SLEEP_WITHOUT_INTERRUPTION(0);
 }
+
+#else
+
+key_type *pPrefixKey = nullptr;
+
+void AddRemoveHooks(HookType aHooksToBeActive, bool aChangeIsTemporary)
+{
+	ASSERT(!aHooksToBeActive);
+}
+
+HookType GetActiveHooks()
+{
+	return 0;
+}
+
+void WaitHookIdle()
+{
+}
+
+#endif

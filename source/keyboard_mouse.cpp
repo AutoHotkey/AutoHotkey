@@ -57,6 +57,8 @@ static bool sInBlindMode;            //
 static DWORD sThisEventTime;         //
 
 
+#ifdef CONFIG_SEND
+
 void DisguiseWinAltIfNeeded(vk_type aVK)
 // For v1.0.25, the following situation is fixed by the code below: If LWin or LAlt
 // becomes a persistent modifier (e.g. via Send {LWin down}) and the user physically
@@ -1357,6 +1359,7 @@ void SendASC(LPCTSTR aAscii)
 }
 
 
+#ifdef CONFIG_HOOKS
 
 LRESULT CALLBACK PlaybackProc(int aCode, WPARAM wParam, LPARAM lParam)
 // Journal playback hook.
@@ -1559,6 +1562,8 @@ LRESULT CALLBACK PlaybackProc(int aCode, WPARAM wParam, LPARAM lParam)
 
 
 
+#endif // CONFIG_HOOKS
+
 void KeyEvent(KeyEventTypes aEventType, vk_type aVK, sc_type aSC, HWND aTargetWindow
 	, bool aDoKeyDelay, DWORD aExtraInfo)
 // aSC or aVK (but not both), can be zero to cause the default to be used.
@@ -1647,6 +1652,7 @@ void KeyEvent(KeyEventTypes aEventType, vk_type aVK, sc_type aSC, HWND aTargetWi
 	// in ControlSend for v1.0.21:
 	if (aTargetWindow) // This block shouldn't affect overall thread-safety because hook thread never calls it in this mode.
 	{
+#ifdef CONFIG_ASYNCKEYSTATE
 		if (KeyToModifiersLR(aVK, aSC))
 		{
 			// When sending modifier keystrokes directly to a window, use the AutoIt3 SetKeyboardState()
@@ -1699,6 +1705,7 @@ void KeyEvent(KeyEventTypes aEventType, vk_type aVK, sc_type aSC, HWND aTargetWi
 			// Even after doing the above, we still continue on to send the keystrokes
 			// themselves to the window, for greater reliability (same as AutoIt3).
 		}
+#endif
 
 		// lowest 16 bits: repeat count: always 1 for up events, probably 1 for down in our case.
 		// highest order bits: 11000000 (0xC0) for keyup, usually 00000000 (0x00) for keydown.
@@ -2795,6 +2802,7 @@ void SendEventArray(int &aFinalKeyDelay, modLR_type aModsDuringSend)
 	// until after the playback is done.  Preliminary testing shows that the hook's disguise of Alt/Win
 	// still function properly for Win/Alt hotkeys that use the playback method.
 	sCurrentEvent = 0; // Reset for use by the hook below.  Should be done BEFORE the hook is installed in the next line.
+#ifdef CONFIG_HOOKS
 	if (   !(g_PlaybackHook = SetWindowsHookEx(WH_JOURNALPLAYBACK, PlaybackProc, g_hInstance, 0))   )
 		return;
 	// During playback, have the keybd hook (if it's installed) block presses of the Windows key.
@@ -2843,6 +2851,7 @@ void SendEventArray(int &aFinalKeyDelay, modLR_type aModsDuringSend)
 	// will keep its own modifiers up-to-date if any physical or simulate keystrokes happen to
 	// come in during playback (such keystrokes arrive in the hook in real time, but they don't
 	// actually hit the active window until the playback finishes).
+#endif // CONFIG_HOOKS
 }
 
 
@@ -3464,7 +3473,10 @@ void SetModifierLRState(modLR_type aModifiersLRnew, modLR_type aModifiersLRnow, 
 	// (also seems true for all other permutations of Ctrl/Alt)
 }
 
+#endif // CONFIG_SEND
 
+
+#if defined(CONFIG_HOOKS) || defined(CONFIG_SEND)
 
 modLR_type GetModifierLRState(bool aExplicitlyGet)
 // Try to report a more reliable state of the modifier keys than GetKeyboardState alone could.
@@ -3596,6 +3608,7 @@ modLR_type GetModifierLRState(bool aExplicitlyGet)
 //	return g_KeybdHook ? (g_modifiersLR_logical & g_modifiersLR_get) : g_modifiersLR_get;
 }
 
+#endif // defined(CONFIG_HOOKS) || defined(CONFIG_SEND)
 
 
 void AdjustKeyState(BYTE aKeyState[], modLR_type aModifiersLR)
@@ -4447,6 +4460,7 @@ vk_type sc_to_vk(sc_type aSC)
 
 
 #pragma region Top-level Functions
+#ifdef CONFIG_SEND
 
 bif_impl void Send(StrArg aKeys)
 {
@@ -4503,6 +4517,7 @@ bif_impl FResult MouseMove(int aX, int aY, optl<int> aSpeed, optl<StrArg> aRelat
 	return PerformMouse(ACT_MOUSEMOVE, nullptr, aX, aY, nullptr, nullptr, aSpeed, aRelative, nullptr, nullptr);
 }
 
+#endif // CONFIG_SEND
 #pragma endregion
 
 
@@ -4533,10 +4548,12 @@ bif_impl FResult ScriptBlockInput(StrArg aMode)
 	case TOGGLE_DEFAULT:
 		g_BlockInputMode = toggle;
 		break;
+#ifdef CONFIG_HOOKS
 	case TOGGLE_MOUSEMOVE:
 		g_BlockMouseMove = true;
 		Hotkey::InstallMouseHook();
 		break;
+#endif
 	case TOGGLE_MOUSEMOVEOFF:
 		g_BlockMouseMove = false; // But the mouse hook is left installed because it might be needed by other things. This approach is similar to that used by the Input command.
 		break;

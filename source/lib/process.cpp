@@ -24,6 +24,13 @@ GNU General Public License for more details.
 
 
 
+bif_impl UINT ProcessExist() // Used when defined(NO_PROCESS).
+{
+	return GetCurrentProcessId();
+}
+
+
+
 bif_impl UINT ProcessExist(optl<StrArg> aProcess)
 {
 	// Return the discovered PID or zero if none.

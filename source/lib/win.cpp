@@ -312,6 +312,8 @@ bif_impl FResult WinMove(optl<int> aX, optl<int> aY, optl<int> aWidth, optl<int>
 
 
 
+#ifdef CONFIG_SEND
+
 static FResult ControlSend(StrArg aKeys, CONTROL_PARAMETERS_DECL_OPT, SendRawModes aMode)
 {
 	DETERMINE_TARGET_CONTROL2;
@@ -329,6 +331,8 @@ bif_impl FResult ControlSendText(StrArg aKeys, CONTROL_PARAMETERS_DECL_OPT)
 {
 	return ControlSend(aKeys, CONTROL_PARAMETERS, SCM_RAW_TEXT);
 }
+
+#endif // CONFIG_SEND
 
 
 

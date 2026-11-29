@@ -140,12 +140,12 @@ for (p = string; length-- > 0; p++)
 and end character must be validated to prevent PCRE from reading out of bounds. */
 if (length)
   {
-    if ((*string & 0xdc00) == 0xdc00)
+    if ((*string & 0xfc00) == 0xdc00)
       {
       *erroroffset = 0;
       return PCRE_UTF16_ERR3;
       }
-    if ((string[length - 1] & 0xdc00) == 0xd800)
+    if ((string[length - 1] & 0xfc00) == 0xd800)
       {
       *erroroffset = length - 1;
       return PCRE_UTF16_ERR1;

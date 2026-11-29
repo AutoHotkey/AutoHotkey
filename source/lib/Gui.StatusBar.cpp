@@ -18,6 +18,9 @@ GNU General Public License for more details.
 #include "script.h"
 #include "script_gui.h"
 
+#ifdef CONFIG_GUI
+#ifdef CONFIG_GUI_ADV
+
 
 
 FResult GuiControlType::SB_SetIcon(StrArg aFilename, optl<int> aIconNumber, optl<UINT> aPartNumber, UINT_PTR &aRetVal)
@@ -108,3 +111,5 @@ FResult GuiControlType::SB_SetText(StrArg aNewText, optl<UINT> aPartNumber, optl
 }
 
 
+#endif // CONFIG_GUI_ADV
+#endif // CONFIG_GUI

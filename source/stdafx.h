@@ -52,6 +52,11 @@ GNU General Public License for more details.
 	#include <mmsystem.h> // for mciSendString() and waveOutSetVolume()
 	#include <commdlg.h> // for OPENFILENAME
 
+	#ifndef CONFIG_OUTPUTDEBUG
+	#undef OutputDebugString
+	#define OutputDebugString(s) ((void)0)
+	#endif
+
 	// ATL alternatives
 	#include "KuString.h"
 	#include "StringConv.h"

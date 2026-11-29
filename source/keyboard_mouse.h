@@ -328,8 +328,13 @@ void SetModifierLRState(modLR_type aModifiersLRnew, modLR_type aModifiersLRnow, 
 modLR_type GetModifierLRState(bool aExplicitlyGet = false);
 
 #define IsKeyDown(vk) (GetKeyState(vk) & 0x8000)
-#define IsKeyDownAsync(vk) (GetAsyncKeyState(vk) & 0x8000)
 #define IsKeyToggledOn(vk) (GetKeyState(vk) & 0x01)
+#ifdef CONFIG_ASYNCKEYSTATE
+#define IsKeyDownAsync(vk) (GetAsyncKeyState(vk) & 0x8000)
+#else
+// Let GetKeyState get state for the script's own windows.
+#define IsKeyDownAsync(vk) (GetKeyState(vk) & 0x8000)
+#endif
 
 void AdjustKeyState(BYTE aKeyState[], modLR_type aModifiersLR);
 modLR_type KeyToModifiersLR(vk_type aVK, sc_type aSC = 0, bool *pIsNeutral = NULL);

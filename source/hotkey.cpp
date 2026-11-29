@@ -480,8 +480,14 @@ void Hotkey::ManifestAllHotkeysHotstringsHooks()
 		// to override any other script or program that might have it registered (as documented):
 		if (hot.mType == HK_NORMAL)
 		{
+#ifdef CONFIG_HOOKS
 			if (!hot.Register()) // Can't register it, usually due to some other application or the OS using it.
 				hot.mType = HK_KEYBD_HOOK;
+#else
+			hot.Register();
+			// If it failed, just treat it like it has been overridden by another hook (i.e. ignore it).
+			// This avoids showing a MsgBox (below) that the script can't anticipate or deal with easily.
+#endif
 		}
 		else // mType isn't NORMAL (possibly due to something above changing it), so ensure it isn't registered.
 			if (hot.mIsRegistered) // Improves typical performance since this hotkey could be mouse, joystick, etc.
@@ -497,6 +503,7 @@ void Hotkey::ManifestAllHotkeysHotstringsHooks()
 		}
 	} // for()
 
+#ifdef CONFIG_HOOKS
 	// Check if anything else requires the hook.
 	// But do this part outside of the above block because these values may have changed since
 	// this function was first called.  By design, the Num/Scroll/CapsLock AlwaysOn/Off setting
@@ -510,6 +517,10 @@ void Hotkey::ManifestAllHotkeysHotstringsHooks()
 
 	// Install or deinstall either or both hooks, if necessary, based on these param values.
 	ChangeHookState(shk, sHotkeyCount, sWhichHookNeeded, sWhichHookAlways);
+#else
+	if (sWhichHookNeeded)
+		MsgBox(_T("One or more hotkeys require a hook.\r\nHooks were disabled at compile time."), MB_ICONWARNING);
+#endif // CONFIG_HOOKS
 
 	// Fix for v1.0.34: If the auto-execute section uses the Hotkey command but returns before doing
 	// something that calls MsgSleep, the main timer won't have been turned on.  For example:
@@ -539,11 +550,13 @@ void Hotkey::MaybeUninstallHook()
 
 void Hotkey::AllDestruct()
 {
+#ifdef CONFIG_HOOKS
 	// MSDN: "Before terminating, an application must call the UnhookWindowsHookEx function to free
 	// system resources associated with the hook."
 	AddRemoveHooks(0); // Remove all hooks. By contrast, registered hotkeys are unregistered below.
 	if (g_PlaybackHook) // Would be unusual for this to be installed during exit, but should be checked for completeness.
 		UnhookWindowsHookEx(g_PlaybackHook);
+#endif
 	for (int i = 0; i < sHotkeyCount; ++i)
 		delete shk[i]; // Unregisters before destroying.
 }
@@ -2039,6 +2052,8 @@ ResultType Hotkey::Unregister()
 
 
 
+#ifdef CONFIG_HOOKS
+
 void Hotkey::InstallKeybdHook()
 // Caller must ensure that sWhichHookNeeded and sWhichHookAlways contain HOOK_MOUSE, if appropriate.
 // Generally, this is achieved by having ensured that ManifestAllHotkeysHotstringsHooks() was called at least
@@ -2059,6 +2074,8 @@ void Hotkey::InstallMouseHook()
 	if (!g_MouseHook)
 		ChangeHookState(shk, sHotkeyCount, sWhichHookNeeded, sWhichHookAlways);
 }
+
+#endif // CONFIG_HOOKS
 
 
 
@@ -2271,6 +2288,8 @@ HotstringIDType Hotstring::sHotstringCount = 0;
 HotstringIDType Hotstring::sHotstringCountMax = 0;
 UINT Hotstring::sEnabledCount = 0;
 
+
+#ifdef CONFIG_HOOKS
 
 void Hotstring::SuspendAll(bool aSuspend)
 {
@@ -2535,6 +2554,47 @@ Hotstring::Hotstring(LPCTSTR aName, IObjectPtr aCallback, LPCTSTR aOptions, LPCT
 
 
 
+// Validation is separate so that callers can verify options are valid before making
+// any changes to a hotstring or global options, in particular when the string is a
+// typo of a word-based option like "RndChars" or "OnMouse".
+bool Hotstring::ValidOptions(LPCTSTR aOptions, TCHAR aTerminator)
+{
+	for (auto cp = aOptions; *cp != aTerminator; ++cp)
+	{
+		auto c = ctoupper(*cp);
+		if (_tcschr(_T("*?BCORTXZ"), c))
+		{
+			if (cp[1] == '0' || cp[1] == '1')
+				++cp;
+			continue;
+		}
+		switch (c)
+		{
+		case ' ':
+		case '\t':
+			break;
+		case 'K':
+		case 'P':
+			if ((cp[1] == '-' || cp[1] == '+') && cisdigit(cp[2]))
+				++cp;
+			while (cisdigit(cp[1]))
+				++cp;
+			break;
+		case 'S':
+			c = ctoupper(cp[1]);
+			if (c == 'I' || c == 'E' || c == 'P' || c == '0' || c == '1')
+				++cp;
+			break;
+		default:
+			g_script.ScriptError(ERR_INVALID_OPTION, cp);
+			return false;
+		}
+	}
+	return true;
+}
+
+
+
 void Hotstring::ParseOptions(LPCTSTR aOptions)
 {
 	bool unused_X_option;
@@ -2600,16 +2660,14 @@ void Hotstring::ParseOptions(LPCTSTR aOptions, int &aPriority, int &aKeyDelay, S
 			aSendRaw = (*cp1 != '0') ? SCM_RAW_TEXT : SCM_NOT_RAW;
 			break;
 		case 'S':
-			if (*cp1)
-				++cp; // Skip over S's sub-letter (if any) to exclude it from  further consideration.
 			switch (ctoupper(*cp1))
 			{
 			// There is no means to choose SM_INPUT because it seems too rarely desired (since auto-replace
 			// hotstrings would then become interruptible, allowing the keystrokes of fast typists to get
 			// interspersed with the replacement text).
-			case 'I': aSendMode = SM_INPUT_FALLBACK_TO_PLAY; break;
-			case 'E': aSendMode = SM_EVENT; break;
-			case 'P': aSendMode = SM_PLAY; break;
+			case 'I': aSendMode = SM_INPUT_FALLBACK_TO_PLAY; ++cp; break;
+			case 'E': aSendMode = SM_EVENT; ++cp; break;
+			case 'P': aSendMode = SM_PLAY; ++cp; break;
 			default: aSuspendExempt = (*cp1 != '0'); break;
 			}
 			break;
@@ -2680,6 +2738,8 @@ bif_impl FResult BIF_Hotstring(StrArg name, ExprTokenType *aReplacement, optl<St
 	}
 	else if (!aReplacement && !aOnOff.has_value() && *name != ':') // Equivalent to #Hotstring <name>
 	{
+		if (!Hotstring::ValidOptions(name))
+			return FAIL;
 		// TODO: Build string of current options and return it?
 		bool unused_X_option; // 'X' option is required to be passed for each Hotstring() call, for clarity.
 		Hotstring::ParseOptions(name, g_HSPriority, g_HSKeyDelay, g_HSSendMode, g_HSCaseSensitive
@@ -2716,7 +2776,11 @@ bif_impl FResult BIF_Hotstring(StrArg name, ExprTokenType *aReplacement, optl<St
 	bool un; int iun; SendModes sm; SendRawType sr; // Unused.
 	bool execute_action = false;
 	if (*hotstring_options)
+	{
+		if (!Hotstring::ValidOptions(hotstring_options, ':'))
+			return FR_FAIL;
 		Hotstring::ParseOptions(hotstring_options, iun, iun, sm, case_sensitive, un, un, un, sr, un, detect_inside_word, un, execute_action, un);
+	}
 
 	IObject *action_obj = NULL;
 	if (aReplacement)
@@ -2832,3 +2896,5 @@ bif_impl FResult BIF_Hotstring(StrArg name, ExprTokenType *aReplacement, optl<St
 	}
 	return OK;
 }
+
+#endif // CONFIG_HOOKS

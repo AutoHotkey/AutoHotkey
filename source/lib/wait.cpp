@@ -75,6 +75,8 @@ static bool Wait(int aTimeout, void *aParam, WaitCompletedPredicate aWaitComplet
 
 
 
+#ifdef CONFIG_CLIPBOARD
+
 bif_impl FResult ClipWait(optl<double> aTimeout, optl<int> aWaitForAnyData, BOOL &aRetVal)
 {
 	int timeout = -1;
@@ -105,6 +107,8 @@ bif_impl FResult ClipWait(optl<double> aTimeout, optl<int> aWaitForAnyData, BOOL
 	aRetVal = Wait(timeout, nullptr, predicate);
 	return OK;
 }
+
+#endif // CONFIG_CLIPBOARD
 
 
 

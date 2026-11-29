@@ -4294,6 +4294,8 @@ ResultType BufferObject::Resize(size_t aNewSize)
 }
 
 
+#ifdef CONFIG_CLIPBOARD
+
 void ClipboardAll::__New(ResultToken &aResultToken, int aID, int aFlags, ExprTokenType *aParam[], int aParamCount)
 {
 	void *data;
@@ -4346,6 +4348,8 @@ ObjectMember ClipboardAll::sMembers[]
 	Object_Method1(__New, 0, 2)
 };
 
+#endif // CONFIG_CLIPBOARD
+
 
 
 ObjectMember Func::sMembers[] =
@@ -4364,6 +4368,7 @@ ObjectMember Func::sMembers[] =
 
 
 
+#ifdef CONFIG_REGEX
 ObjectMember RegExMatchObject::sMembers[] =
 {
 	Object_Method(__Enum, 0, 1),
@@ -4378,6 +4383,7 @@ ObjectMember RegExMatchObject::sMembers[] =
 	Object_Method(Pos, 0, 1),
 	Object_Member(Pos, Invoke, M_Pos, IT_GET, 0, 1),
 };
+#endif
 
 
 
@@ -4507,7 +4513,9 @@ void Object::CreateRootPrototypes()
 	DefineClasses(Object::sClass, Object::sPrototype, {
 		{_T("Array"), &Array::sPrototype, NewObject<Array>, Array::sMembers},
 		{_T("Buffer"), &BufferObject::sPrototype, NewObject<BufferObject>, BufferObject::sMembers, {
+#ifdef CONFIG_CLIPBOARD
 			{_T("ClipboardAll"), &ClipboardAll::sPrototype, NewObject<ClipboardAll>, ClipboardAll::sMembers}
+#endif
 		}},
 		{_T("Class"), &Object::sClassPrototype, {Class_New, 0, 2, true}},
 		{_T("Error"), &ErrorPrototype::Error, no_ctor, sErrorMembers, {
@@ -4533,13 +4541,19 @@ void Object::CreateRootPrototypes()
 			{_T("Closure"), &Closure::sPrototype},
 			{_T("Enumerator"), &EnumBase::sPrototype}
 		}},
+#ifdef CONFIG_GUI
 		{_T("Gui"), &GuiType::sPrototype, NewObject<GuiType>, {GuiType::sMembers, GuiType::sMemberCount}},
+#endif
+#ifdef CONFIG_HOOKS
 		{_T("InputHook"), &InputObject::sPrototype, NewObject<InputObject>, {InputObject::sMembers, InputObject::sMemberCount}},
+#endif
 		{_T("Map"), &Map::sPrototype, NewObject<Map>, Map::sMembers},
 		{_T("Menu"), &UserMenu::sPrototype, NewObject<UserMenu>, {UserMenu::sMembers, UserMenu::sMemberCount}, {
 			{_T("MenuBar"), &UserMenu::sBarPrototype, UserMenu::NewMenuBar}
 		}},
+#ifdef CONFIG_REGEX
 		{_T("RegExMatchInfo"), &RegExMatchObject::sPrototype, no_ctor, RegExMatchObject::sMembers}
+#endif
 	});
 
 	// Parameter counts are specified for static Call in the following classes
@@ -4549,11 +4563,13 @@ void Object::CreateRootPrototypes()
 	// validate aParamCount in each function, which reduces code size.
 	// Note that the `this` parameter (the class itself) is counted.
 	DefineClasses(anyClass, sAnyPrototype, {
+#ifdef CONFIG_COM
 		{_T("ComValue"), &sComValuePrototype, {ComValue_Call, 3, 4}, no_members, {
 			{_T("ComObjArray"), &sComArrayPrototype, {ComObjArray_Call, 3, 10}},
 			{_T("ComObject"), &sComObjectPrototype, {ComObject_Call, 2, 3}},
 			{_T("ComValueRef"), &sComRefPrototype}
 		}},
+#endif
 		{_T("Primitive"), &Object::sPrimitivePrototype, no_ctor, no_members, {
 			{_T("Number"), &Object::sNumberPrototype, {BIF_Number, 2, 2}, no_members, {
 				{_T("Float"), &Object::sFloatPrototype, {BIF_Float, 2, 2}},
@@ -4642,8 +4658,12 @@ void Object::CreateRootPrototypes()
 		sPrimitiveClass[(int)type_codes[i] - 1] = c;
 	}
 
+#ifdef CONFIG_GUI
 	GuiControlType::DefineControlClasses();
+#endif
+#ifdef CONFIG_COM
 	DefineComPrototypeMembers();
+#endif
 	DefineFileClass();
 
 	// Permit Object.Call to construct Error objects.
