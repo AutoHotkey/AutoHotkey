@@ -1,4 +1,7 @@
 contact_links:
+  - name: "Report a malware detection"
+    url: "https://www.autohotkey.com/docs/v2/FAQ.htm#Virus"
+    about: "Please read the FAQ before opening an issue."
   - name: "Help with a script"
     url: "https://www.autohotkey.com/boards/viewforum.php?f=82"
     about: "Get prompt help from volunteers at the autohotkey.com Ask for Help subforum."
