@@ -58,12 +58,6 @@ struct RCCallbackFunc // Used by BIF_CallbackCreate() and related.
 };
 
 
-static float ReturnFloat_(float f) { return f; }
-static double ReturnDouble_(double f) { return f; }
-static void ReturnFloat(float f) { reinterpret_cast<void (*)(float)>(&ReturnFloat_)(f); }
-static void ReturnDouble(double f) { reinterpret_cast<void (*)(double)>(&ReturnDouble_)(f); }
-
-
 #ifdef _WIN64
 extern "C" void RegisterCallbackAsmStub();
 #endif
@@ -213,6 +207,19 @@ UINT64 CALLBACK RegisterCallbackCStub(UINT_PTR *params, char *address) // Used b
 				else
 				{
 					param[param_count] = (ExprTokenType *)_alloca(sizeof(ExprTokenType));
+#ifdef _WIN64
+					if (param_count < 4 && (arg_type[param_count].type == MdType::Float32 || arg_type[param_count].type == MdType::Float64))
+					{
+						// The first four floating-point parameters are passed via xmm0-3,
+						// which the ASM stub has saved at params[-2..-5] (-1 is the return address).
+						param[param_count]->symbol = SYM_FLOAT;
+						if (arg_type[param_count].type == MdType::Float64)
+							param[param_count]->value_double = *(double*)(params - (param_count + 2));
+						else
+							param[param_count]->value_double = *(float*)(params - (param_count + 2));
+						continue;
+					}
+#endif
 					TypedPtrToToken(arg_type[param_count].type, next_param, *param[param_count]);
 #ifdef WIN32_PLATFORM
 					switch (arg_type[param_count].type)
@@ -328,13 +335,26 @@ UINT64 CALLBACK RegisterCallbackCStub(UINT_PTR *params, char *address) // Used b
 		}
 	}
 
-	// Use some hackery to set FPU register immediately prior to return.
-	// It may have already been set as a side-effect of SetValueOfTypeAtPtr,
-	// but there are cases where it can be overwritten before this point.
+#ifdef WIN32_PLATFORM
 	if (ret_type == MdType::Float32)
-		ReturnFloat(*(float*)ret_ptr);
+	{
+		auto f = *(float*)ret_ptr;
+		__asm fld f;
+	}
 	else if (ret_type == MdType::Float64)
-		ReturnDouble(*(double*)ret_ptr);
+	{
+		auto f = *(double*)ret_ptr;
+		__asm fld f;
+	}
+#else
+	// Float return values are returned in xmm0 on x64.  There are a few approaches:
+	//  - Call a C function which returns the float/double value immediately prior to
+	//    return and hope the compiler produces the instructions we want (this has
+	//    worked for Debug and Release-x64 but failed for Release-Win32).
+	//  - Call an ASM function which sets the register... then return to the ASM stub.
+	//  - Have the ASM stub copy rax into xmm0 unconditionally.  This is reliable and
+	//    seems unlikely to perform worse, so we currently do it this way.
+#endif
 	return number_to_return;
 }
 
