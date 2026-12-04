@@ -1039,6 +1039,10 @@ ResultType Script::AutoExecSection()
 	// could replace CopyMemory() above with global_init(), but it would need to be changed back if ever we
 	// want a directive to affect the default settings.
 	g->HotCriterion = NULL;
+
+	// Ensure the Hotkey and Hotstring functions are unaffected by the last #SuspendExempt.
+	// v2.1: This must be done after ResolveImports() has loaded all modules.
+	g_SuspendExempt = false;
 	
 	++g_nThreads;
 	mAutoExecSectionIsRunning = true;
@@ -1474,8 +1478,6 @@ UINT Script::LoadFromFile(LPCTSTR aFileSpec)
 	if (!LoadIncludedFile(mKind == ScriptKindStdIn ? _T("*") : aFileSpec, false, false))
 		return LOADING_FAILED;
 		
-	g_SuspendExempt = false; // #SuspendExempt should not affect Hotkey()/Hotstring().
-
 #ifdef ENABLE_DLLCALL
 	// So that (the last occuring) "#DllLoad directory" doesn't affect calls to GetDllProcAddress for run time calls to DllCall
 	// or DllCall optimizations in Line::ExpressionToPostfix.
