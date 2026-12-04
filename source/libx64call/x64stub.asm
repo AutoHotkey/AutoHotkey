@@ -8,7 +8,6 @@
 .code
 
 CallbackFunctionOffset = 8*3
-FloatReturnFieldOffset = CallbackFunctionOffset + 8
 
 RegisterCallbackAsmStub proc frame
 	option prologue:none, epilogue:none
