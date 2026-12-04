@@ -9764,10 +9764,6 @@ end_of_infix_to_postfix:
 	if (!postfix_count) // The code below relies on this check.  This can't be an empty (omitted) expression because an earlier check would've turned it into a non-expression.
 		return LineError(ERR_EXPR_SYNTAX, FAIL, mArgc > 1 ? aArg.text : _T(""));
 
-	if (mActionType == ACT_EXPRESSION) // Allow standalone function calls to return unset.
-		if (postfix[postfix_count-1]->symbol == SYM_FUNC)
-			postfix[postfix_count-1]->callsite->flags |= EIF_UNSET_RETURN; // But not EIF_UNSET_PROP!
-
 	// The following enables ExpandExpression() to be skipped in common cases for ACT_ASSIGNEXPR
 	// and ACT_RETURN.  A similar optimization used to be done for simple literal integers by
 	// storing an __int64* in arg.postfix, but this new approach allows floating-point numbers
@@ -9961,6 +9957,19 @@ ResultType Line::FinalizeExpression(ArgStruct &aArg)
 			{
 				--stack_count;
 				call_call = false;
+			}
+			if (mActionType == ACT_EXPRESSION)
+			{
+				// Allow standalone function calls to return unset.
+				//  f()
+				//  a ? f() : f()
+				//  a ? b ? f() : f() : f()
+				//  a ? f() : b ? f() : f()
+				auto next = this_postfix + 1;
+				while (next->symbol == SYM_IFF_ELSE)
+					next = next->circuit_token + 1;
+				if (next->symbol == SYM_INVALID)
+					this_postfix->callsite->flags |= EIF_UNSET_RETURN; // But not EIF_UNSET_PROP!
 			}
 			Func *func = nullptr;
 			if (this_postfix->callsite->func)
