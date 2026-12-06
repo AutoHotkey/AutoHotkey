@@ -30,19 +30,55 @@ FileCopy "..\bin\AutoHotkey_setup.exe", ".", 1
 
 SetWorkingDir "content"
 
-try FileDelete "AutoHotkey.zip"
-
+; Make AutoHotkey.zip for the release workflow
 Trace "Make AutoHotkey.zip"
+try FileDelete "AutoHotkey.zip"
 RunWait '"' SevenZip '" a AutoHotkey.zip @..\files.txt'
+
+; Make AutoHotkey.cab for the installer itself
+; 7z fails with "not implemented", so we use makecab.exe
+Trace "Make AutoHotkey.cab"
+MakeCab
 
 Trace "Parse #Includes"
 resources := ParseIncludes({resource: 1, path: "..\setup-stub.ahk"}, A_WorkingDir, 'bounce-v1')
-resources['AUTOHOTKEY.ZIP'] := {resource: 'AUTOHOTKEY.ZIP', data: FileRead("AutoHotkey.zip", "RAW")}
+resources['AUTOHOTKEY.CAB'] := {resource: 'AUTOHOTKEY.CAB', data: FileRead("AutoHotkey.cab", "RAW")}
 
 Trace "Add resources"
 AddResources("..\AutoHotkey_setup.exe", resources)
 
 Trace "Complete"
+
+MakeCab() {
+    directives := FileOpen(tempfile := 'cab-directives.tmp', 'w')
+    directives.WriteLine("
+    (
+        .Set CabinetName1=AutoHotkey.cab
+        .Set DiskDirectory1=.
+        .Set CompressionType=LZX
+        .Set Cabinet=on
+        .Set Compress=on
+        .Set CabinetFileCountThreshold=0
+        .Set FolderFileCountThreshold=0
+        .Set FolderSizeThreshold=0
+        .Set MaxCabinetSize=0
+        .Set MaxDiskFileCount=0
+        .Set MaxDiskSize=0
+    )")
+    last_dest := ""
+    Loop Read "..\files.txt" {
+        Loop Files A_LoopReadLine (DirExist(A_LoopReadLine) ? '\*' : '') {
+            SplitPath A_LoopFilePath,, &dest
+            if last_dest != dest {
+                last_dest := dest
+                directives.WriteLine(".Set DestinationDir=" dest)
+            }
+            directives.WriteLine('"' A_LoopFilePath '"')
+        }
+    }
+    directives.Close()
+    RunWait 'makecab /f ' tempfile
+}
 
 AddResources(ExePath, resources) {
     if !(hupd := DllCall("BeginUpdateResource", "str", ExePath, "int", false))

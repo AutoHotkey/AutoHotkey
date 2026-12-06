@@ -10,16 +10,16 @@ if A_Args.Length {
 
 #include UX\ui-setup.ahk
 
-UnpackFiles(installDir) {
-    DirCreate dir := installDir "\.staging\" A_ScriptName
+UnpackFiles(inst) {
+    DirCreate dir := inst.InstallDir "\.staging\" A_Now
     SetWorkingDir dir
     OnExit cleanup
-    FileInstall "AutoHotkey.zip", "AutoHotkey.zip", 1
-    DirCopy "AutoHotkey.zip", dir, true
+    FileInstall "AutoHotkey.cab", "AutoHotkey.cab", 1
+    RunWait '"' A_WinDir '\system32\expand.exe" AutoHotkey.cab . -f:*',, 'Hide'
     return dir
     cleanup(*) {
         SetWorkingDir A_ScriptDir
         DirDelete dir, true
-        try DirDelete installDir "\.staging"
+        try DirDelete inst.InstallDir "\.staging"
     }
 }
