@@ -43,6 +43,7 @@ public:
 	bool mHasWildcardExports = false;
 	bool mBackCompatMode = true; // Compatibility mode for module startup code.  true = requires v2.0, false = requires v2.1
 	bool mBackCompatModeWasSet = false;
+	UCHAR mStructPack = 0; // Preserves the top-level #StructPack for closing/reopening the module.
 
 	HotkeyDirectives mHK; // Settings from hotkey directives parsed within this module; only mDefaultModule.mHK is used at runtime.
 

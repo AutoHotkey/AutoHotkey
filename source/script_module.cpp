@@ -499,6 +499,7 @@ void Script::ReopenModule(ScriptModule *aMod)
 	if (mLastLine)
 		mPendingRelatedLine = mLastLine->mParentLine;
 	g->HotCriterion = mCurrentModule->mHK.HotIf;
+	*mClassStructPack = mCurrentModule->mStructPack;
 }
 
 

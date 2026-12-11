@@ -4103,6 +4103,8 @@ inline ResultType Script::IsDirective(LPTSTR aBuf)
 		if (Object::IsValidStructPack(i))
 		{
 			mClassStructPack[mClassObjectCount] = (UCHAR)i;
+			if (!mClassObjectCount)
+				mCurrentModule->mStructPack = (UCHAR)i;
 			return CONDITION_TRUE;
 		}
 		return ScriptError(ERR_PARAM1_INVALID, parameter);
