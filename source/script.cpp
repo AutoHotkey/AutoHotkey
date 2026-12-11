@@ -1042,7 +1042,7 @@ ResultType Script::AutoExecSection()
 
 	// Ensure the Hotkey and Hotstring functions are unaffected by the last #SuspendExempt.
 	// v2.1: This must be done after ResolveImports() has loaded all modules.
-	g_SuspendExempt = false;
+	mDefaultModule.mHK.SuspendExempt = false;
 	
 	++g_nThreads;
 	mAutoExecSectionIsRunning = true;
@@ -1111,6 +1111,7 @@ ResultType Script::ExecuteModule(ScriptModule *aModule)
 {
 	if (!aModule->mFirstLine || aModule->mExecuted)
 		return OK;
+
 	auto current_func = g->CurrentFunc; // Can be non-null when called by SelfInitialize().
 	g->CurrentFunc = nullptr;
 	aModule->mExecuted = true; // Set first to block recursion in cases where imp->mod imports aModule.
@@ -1927,7 +1928,7 @@ process_completed_line:
 		if (hotstring_start)
 		{
 			// Check for 'X' option early since escape sequence processing depends on it.
-			hotstring_execute = g_HSSameLineAction;
+			hotstring_execute = mCurrentModule->mHK.HS.ExecuteAction;
 			for (auto cp = hotstring_options; cp < hotstring_start; ++cp)
 				if (ctoupper(*cp) == 'X')
 				{
@@ -2042,7 +2043,7 @@ process_completed_line:
 				{
 					// Never use otb if text or raw mode is in effect for this hotstring.
 					// Either explicitly or via #hotstring.
-					bool uses_text_or_raw_mode = g_HSSendRaw;
+					bool uses_text_or_raw_mode = mCurrentModule->mHK.HS.SendRaw;
 					for (LPTSTR cp = hotstring_options; cp < hotstring_start; ++cp)
 						switch (ctoupper(*cp))
 						{
@@ -2154,7 +2155,7 @@ process_completed_line:
 						}
 						if (!hk->AddVariant(nullptr, no_suppress))
 							return ScriptError(ERR_OUTOFMEM, buf);
-						if (hook_is_mandatory || g_ForceKeybdHook)
+						if (hook_is_mandatory || mCurrentModule->mHK.UseHook)
 						{
 							// Require the hook for all variants of this hotkey if any variant requires it.
 							// This seems more intuitive than the old behaviour, which required $ or #UseHook
@@ -3773,7 +3774,7 @@ inline ResultType Script::IsDirective(LPTSTR aBuf)
 #ifdef CONFIG_HOOKS
 	if (IS_DIRECTIVE_MATCH(_T("#UseHook")))
 	{
-		if (!ConvertDirectiveBool(parameter, g_ForceKeybdHook, true))
+		if (!ConvertDirectiveBool(parameter, mCurrentModule->mHK.UseHook, true))
 			return ScriptError(ERR_PARAM1_INVALID, parameter);
 		return CONDITION_TRUE;
 	}
@@ -3811,6 +3812,7 @@ inline ResultType Script::IsDirective(LPTSTR aBuf)
 		if (fr != OK) // Only OK and FR_E_OUTOFMEM should be possible given how it's called.
 			return fr == FR_E_OUTOFMEM ? ScriptError(ERR_OUTOFMEM) : FAIL;
 
+		mCurrentModule->mHK.HotIf = g->HotCriterion;
 		g->HotCriterion->OriginalExpr = SimpleHeap::Alloc(parameter);
 		
 		if (!ParseAndAddLineInBlock(parameter, ACT_HOTKEY_IF)) // PreparseExpressions will change this to ACT_RETURN
@@ -3857,9 +3859,7 @@ inline ResultType Script::IsDirective(LPTSTR aBuf)
 			}
 			if (!Hotstring::ValidOptions(parameter))
 				return FAIL;
-			Hotstring::ParseOptions(parameter, g_HSPriority, g_HSKeyDelay, g_HSSendMode, g_HSCaseSensitive
-				, g_HSConformToCase, g_HSDoBackspace, g_HSOmitEndChar, g_HSSendRaw, g_HSEndCharRequired
-				, g_HSDetectWhenInsideWord, g_HSDoReset, g_HSSameLineAction, g_SuspendExemptHS);
+			Hotstring::ParseOptions(parameter, mCurrentModule->mHK.HS);
 		}
 		return CONDITION_TRUE;
 	}
@@ -3875,13 +3875,13 @@ inline ResultType Script::IsDirective(LPTSTR aBuf)
 				value = MAX_THREADS_LIMIT; // UPDATE: To avoid array overflow, this limit must by obeyed except where otherwise documented.
 			else if (value < 1)
 				value = 1;
-			g_MaxThreadsPerHotkey = value; // Note: g_MaxThreadsPerHotkey is UCHAR.
+			mCurrentModule->mHK.MaxThreadsPerHotkey = value; // Note: MaxThreadsPerHotkey is UCHAR.
 		}
 		return CONDITION_TRUE;
 	}
 	if (IS_DIRECTIVE_MATCH(_T("#MaxThreadsBuffer")))
 	{
-		if (!ConvertDirectiveBool(parameter, g_MaxThreadsBuffer, true))
+		if (!ConvertDirectiveBool(parameter, mCurrentModule->mHK.MaxThreadsBuffer, true))
 			return ScriptError(ERR_PARAM1_INVALID, parameter);
 		return CONDITION_TRUE;
 	}
@@ -3901,7 +3901,7 @@ inline ResultType Script::IsDirective(LPTSTR aBuf)
 
 	if (IS_DIRECTIVE_MATCH(_T("#SuspendExempt")))
 	{
-		if (!ConvertDirectiveBool(parameter, g_SuspendExempt, true))
+		if (!ConvertDirectiveBool(parameter, mCurrentModule->mHK.SuspendExempt, true))
 			return ScriptError(ERR_PARAM1_INVALID, aBuf);
 		return CONDITION_TRUE;
 	}
@@ -3942,7 +3942,7 @@ inline ResultType Script::IsDirective(LPTSTR aBuf)
 		if (!SendLevelIsValid(group))
 			return ScriptError(ERR_PARAM1_INVALID, aBuf);
 
-		g_InputLevel = group;
+		mCurrentModule->mHK.InputLevel = group;
 		return CONDITION_TRUE;
 	}
 #endif // CONFIG_HOOKS

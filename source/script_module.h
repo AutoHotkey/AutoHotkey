@@ -44,6 +44,8 @@ public:
 	bool mBackCompatMode = true; // Compatibility mode for module startup code.  true = requires v2.0, false = requires v2.1
 	bool mBackCompatModeWasSet = false;
 
+	HotkeyDirectives mHK; // Settings from hotkey directives parsed within this module; only mDefaultModule.mHK is used at runtime.
+
 	// #Warn settings
 	WarnMode Warn_LocalSameAsGlobal = WARNMODE_OFF;
 	WarnMode Warn_Unreachable = WARNMODE_ON;

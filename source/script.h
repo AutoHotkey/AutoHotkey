@@ -2418,6 +2418,13 @@ public:
 	bool LoadTimeBackCompatMode() { return mBackCompatMode; }
 	
 	ScriptModule *CurrentModule() { return g->CurrentFunc ? g->CurrentFunc->mModule : mCurrentModule; }
+
+	// v2.1: Hotkey defaults specifically use __Main at runtime so that the Hotkey function
+	// has exactly one set of defaults and behaves the same regardless of which module it is
+	// called from.  Otherwise, a library function which wraps the Hotkey function would use
+	// its own defaults, inconsistent with its caller.
+	HotkeyDirectives &HotkeyDefaults() { return mIsReadyToExecute ? mDefaultModule.mHK : CurrentModule()->mHK; }
+
 	ScriptModule *FindDirectiveModule(LPCTSTR aName, ScriptModule *aList);
 	ResultType ParseModuleDirective(LPCTSTR aName);
 	ResultType ParseImportDirective(LPTSTR aBuf);

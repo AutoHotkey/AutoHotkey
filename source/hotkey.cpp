@@ -35,6 +35,10 @@ DWORD Hotkey::sJoyHotkeyCount = 0;
 
 
 
+static HotkeyDirectives &Defaults() { return g_script.HotkeyDefaults(); }
+
+
+
 HWND HotCriterionAllowsFiring(HotkeyCriterion *aCriterion, LPTSTR aHotkeyName)
 // This is a global function because it's used by both hotkeys and hotstrings.
 // In addition to being called by the hook thread, this can now be called by the main thread.
@@ -1221,7 +1225,7 @@ FResult Hotkey::Dynamic(LPCTSTR aHotkeyName, LPCTSTR aOptions, IObject *aCallbac
 					// It seems undesirable for #UseHook to be applied to a hotkey just because it's options
 					// were updated with the Hotkey command; therefore, #UseHook is only applied for newly
 					// created variants such as this one.  For others, the $ prefix can be applied.
-					if (g_ForceKeybdHook)
+					if (Defaults().UseHook)
 						hook_is_mandatory = true;
 				}
 			}
@@ -1265,7 +1269,7 @@ FResult Hotkey::Dynamic(LPCTSTR aHotkeyName, LPCTSTR aOptions, IObject *aCallbac
 	// be a NULL variant (depending on whether there happens to be a variant in the hotkey that matches the current criteria).
 
 	// If aOptions is blank, any new hotkey or variant created above will have used the current values of
-	// g_MaxThreadsBuffer, etc. (but any pre-existing variant may have other settings).
+	// MaxThreadsBuffer, etc. (but any pre-existing variant may have other settings).
 	if (*aOptions && variant)
 	{
 		if (set_max_threads_buffer)
@@ -1520,7 +1524,7 @@ Hotkey::Hotkey(HotkeyIDType aID, IObject *aCallback, HookActionType aHookAction,
 
 		if (HK_TYPE_CAN_BECOME_KEYBD_HOOK(mType))
 			if (   (mModifiersLR || aHookAction || mKeyUp || mModifierVK || mModifierSC) // mSC is handled higher above.
-				|| (g_ForceKeybdHook || mAllowExtraModifiers // mNoSuppress must be checked later because it can be changed by any variants added after *this* one.
+				|| (Defaults().UseHook || mAllowExtraModifiers // mNoSuppress must be checked later because it can be changed by any variants added after *this* one.
 					|| (mVK && !mVK_WasSpecifiedByNumber && vk_to_sc(mVK, true)))   ) // Its mVK corresponds to two scan codes (such as "ENTER").
 				mKeybdHookMandatory = true;
 			// v1.0.38.02: The check of mVK_WasSpecifiedByNumber above was added so that an explicit VK hotkey such
@@ -1590,14 +1594,15 @@ HotkeyVariant *Hotkey::AddVariant(IObject *aCallback, UCHAR aNoSuppress)
 	// mRunAgainTime
 	// mPriority (default priority is always 0)
 	// mOriginalCallback
+	auto &d = Defaults();
 	HotkeyVariant &v = *vp;
 	v.mCallback = aCallback;
-	v.mMaxThreads = g_MaxThreadsPerHotkey;    // The values of these can vary during load-time.
-	v.mMaxThreadsBuffer = g_MaxThreadsBuffer; //
-	v.mInputLevel = g_InputLevel;
+	v.mMaxThreads = d.MaxThreadsPerHotkey;    // The values of these can vary during load-time.
+	v.mMaxThreadsBuffer = d.MaxThreadsBuffer; //
+	v.mInputLevel = d.InputLevel;
 	v.mHotCriterion = g->HotCriterion; // If this hotkey is an alt-tab one (mHookAction), this is stored but ignored until/unless the Hotkey command converts it into a non-alt-tab hotkey.
 	v.mEnabled = true;
-	v.mSuspendExempt = g_SuspendExempt;
+	v.mSuspendExempt = d.SuspendExempt;
 	if (v.mInputLevel > 0)
 	{
 		// A non-zero InputLevel only works when using the hook
@@ -2515,18 +2520,23 @@ Hotstring::Hotstring(LPCTSTR aName, IObjectPtr aCallback, LPCTSTR aOptions, LPCT
 	, mHotCriterion(g->HotCriterion)
 	, mSuspended(aSuspend)
 	, mExistingThreads(0)
-	, mMaxThreads(g_MaxThreadsPerHotkey)  // The value of g_MaxThreadsPerHotkey can vary during load-time.
-	, mPriority(g_HSPriority), mKeyDelay(g_HSKeyDelay), mSendMode(g_HSSendMode)  // And all these can vary too.
-	, mCaseSensitive(g_HSCaseSensitive), mConformToCase(g_HSConformToCase), mDoBackspace(g_HSDoBackspace)
-	, mOmitEndChar(g_HSOmitEndChar), mSendRaw(aHasContinuationSection ? SCM_RAW_TEXT : g_HSSendRaw)
-	, mEndCharRequired(g_HSEndCharRequired), mDetectWhenInsideWord(g_HSDetectWhenInsideWord), mDoReset(g_HSDoReset)
-	, mInputLevel(g_InputLevel)
-	, mSuspendExempt(g_SuspendExempt || g_SuspendExemptHS)
+	, mMaxThreads(Defaults().MaxThreadsPerHotkey)
+	, mPriority(Defaults().HS.Priority)
+	, mKeyDelay(Defaults().HS.KeyDelay)
+	, mSendMode(Defaults().HS.SendMode)
+	, mCaseSensitive(Defaults().HS.CaseSensitive)
+	, mConformToCase(Defaults().HS.ConformToCase)
+	, mDoBackspace(Defaults().HS.DoBackspace)
+	, mOmitEndChar(Defaults().HS.OmitEndChar)
+	, mSendRaw(aHasContinuationSection ? SCM_RAW_TEXT : Defaults().HS.SendRaw)
+	, mEndCharRequired(Defaults().HS.EndCharRequired)
+	, mDetectWhenInsideWord(Defaults().HS.DetectWhenInsideWord)
+	, mDoReset(Defaults().HS.DoReset)
+	, mInputLevel(Defaults().InputLevel)
+	, mSuspendExempt(Defaults().SuspendExempt || Defaults().HS.SuspendExempt)
 	, mConstructedOK(false)
 {
-	bool unused_x = false;
-	ParseOptions(aOptions, mPriority, mKeyDelay, mSendMode, mCaseSensitive, mConformToCase, mDoBackspace
-		, mOmitEndChar, mSendRaw, mEndCharRequired, mDetectWhenInsideWord, mDoReset, unused_x, mSuspendExempt);
+	ParseOptions(aOptions);
 	
 	// To avoid memory leak, this is done only when it is certain the hotstring will be created:
 	if (   !(mString = SimpleHeap::Malloc(aHotstring))   )
@@ -2600,6 +2610,14 @@ void Hotstring::ParseOptions(LPCTSTR aOptions)
 	bool unused_X_option;
 	ParseOptions(aOptions, mPriority, mKeyDelay, mSendMode, mCaseSensitive, mConformToCase, mDoBackspace
 		, mOmitEndChar, mSendRaw, mEndCharRequired, mDetectWhenInsideWord, mDoReset, unused_X_option, mSuspendExempt);
+}
+
+
+
+void Hotstring::ParseOptions(LPCTSTR aOptions, HotstringOptions &a)
+{
+	ParseOptions(aOptions, a.Priority, a.KeyDelay, a.SendMode, a.CaseSensitive, a.ConformToCase, a.DoBackspace
+		, a.OmitEndChar, a.SendRaw, a.EndCharRequired, a.DetectWhenInsideWord, a.DoReset, a.ExecuteAction, a.SuspendExempt);
 }
 
 
@@ -2740,11 +2758,7 @@ bif_impl FResult BIF_Hotstring(StrArg name, ExprTokenType *aReplacement, optl<St
 	{
 		if (!Hotstring::ValidOptions(name))
 			return FAIL;
-		// TODO: Build string of current options and return it?
-		bool unused_X_option; // 'X' option is required to be passed for each Hotstring() call, for clarity.
-		Hotstring::ParseOptions(name, g_HSPriority, g_HSKeyDelay, g_HSSendMode, g_HSCaseSensitive
-			, g_HSConformToCase, g_HSDoBackspace, g_HSOmitEndChar, g_HSSendRaw, g_HSEndCharRequired
-			, g_HSDetectWhenInsideWord, g_HSDoReset, unused_X_option, g_SuspendExemptHS);
+		Hotstring::ParseOptions(name, Defaults().HS);
 		return OK;
 	}
 
@@ -2771,8 +2785,8 @@ bif_impl FResult BIF_Hotstring(StrArg name, ExprTokenType *aReplacement, optl<St
 		return FR_E_ARG(0);
 	
 	// Determine options which affect hotstring identity/uniqueness.
-	bool case_sensitive = g_HSCaseSensitive;
-	bool detect_inside_word = g_HSDetectWhenInsideWord;
+	bool case_sensitive = Defaults().HS.CaseSensitive;
+	bool detect_inside_word = Defaults().HS.DetectWhenInsideWord;
 	bool un; int iun; SendModes sm; SendRawType sr; // Unused.
 	bool execute_action = false;
 	if (*hotstring_options)

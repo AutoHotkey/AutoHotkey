@@ -97,7 +97,6 @@ int g_nPausedThreads = 0;
 int g_MaxHistoryKeys = 40;
 DWORD g_InputTimeoutAt = 0;
 
-UCHAR g_MaxThreadsPerHotkey = 1;
 int g_MaxThreadsTotal = MAX_THREADS_DEFAULT;
 // On my system, the repeat-rate (which is probably set to XP's default) is such that between 20
 // and 25 keys are generated per second.  Therefore, 50 in 2000ms seems like it should allow the
@@ -106,10 +105,6 @@ int g_MaxThreadsTotal = MAX_THREADS_DEFAULT;
 // to keep these values conservative:
 UINT g_MaxHotkeysPerInterval = 70; // Increased to 70 because 60 was still causing the warning dialog for repeating keys sometimes.  Increased from 50 to 60 for v1.0.31.02 since 50 would be triggered by keyboard auto-repeat when it is set to its fastest.
 UINT g_HotkeyThrottleInterval = 2000; // Milliseconds.
-bool g_MaxThreadsBuffer = false;  // This feature usually does more harm than good, so it defaults to OFF.
-bool g_SuspendExempt = false; // #SuspendExempt, applies to hotkeys and hotstrings.
-bool g_SuspendExemptHS = false; // This is just to prevent #Hotstring "S" from affecting hotkeys.
-SendLevelType g_InputLevel = 0;
 HotkeyCriterion *g_FirstHotCriterion = NULL, *g_LastHotCriterion = NULL;
 
 // Global variables for #HotIf (expression).
@@ -155,19 +150,7 @@ int g_HSBufLength;
 HWND g_HShwnd;
 
 // Hot-string global settings:
-int g_HSPriority = 0;  // default priority is always 0
-int g_HSKeyDelay = 0;  // Fast sends are much nicer for auto-replace and auto-backspace.
-SendModes g_HSSendMode = SM_INPUT; // v1.0.43: New default for more reliable hotstrings.
-SendRawType g_HSSendRaw = SCM_NOT_RAW;
-bool g_HSCaseSensitive = false;
-bool g_HSConformToCase = true;
-bool g_HSDoBackspace = true;
-bool g_HSOmitEndChar = false;
-bool g_HSEndCharRequired = true;
-bool g_HSDetectWhenInsideWord = false;
-bool g_HSDoReset = false;
 bool g_HSResetUponMouseClick = true;
-bool g_HSSameLineAction = false;
 TCHAR g_EndChars[HS_MAX_END_CHARS + 1] = _T("-()[]{}:;'\"/\\,.?!\n \t");  // Hotstring default end chars, including a space.
 // The following were considered but seemed too rare and/or too likely to result in undesirable replacements
 // (such as while programming or scripting, or in usernames or passwords): <>*+=_%^&|@#$|
@@ -198,7 +181,6 @@ global_struct *g = &g_startup; // g_startup provides a non-NULL placeholder duri
 CString g_WorkingDir;
 LPTSTR g_WorkingDirOrig = NULL;  // Assigned a value in WinMain().
 
-bool g_ForceKeybdHook = false;
 ToggleValueType g_ForceNumLock = NEUTRAL;
 ToggleValueType g_ForceCapsLock = NEUTRAL;
 ToggleValueType g_ForceScrollLock = NEUTRAL;

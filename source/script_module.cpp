@@ -498,6 +498,7 @@ void Script::ReopenModule(ScriptModule *aMod)
 	mLastLine = aMod->mLastLine; // Null unless we reopened an existing module.
 	if (mLastLine)
 		mPendingRelatedLine = mLastLine->mParentLine;
+	g->HotCriterion = mCurrentModule->mHK.HotIf;
 }
 
 

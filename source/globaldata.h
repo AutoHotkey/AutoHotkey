@@ -92,15 +92,10 @@ extern int g_nThreads;
 extern int g_nPausedThreads;
 extern int g_MaxHistoryKeys;
 extern DWORD g_InputTimeoutAt;
-
-extern UCHAR g_MaxThreadsPerHotkey;
 extern int g_MaxThreadsTotal;
+
 extern UINT g_MaxHotkeysPerInterval;
 extern UINT g_HotkeyThrottleInterval;
-extern bool g_MaxThreadsBuffer;
-extern bool g_SuspendExempt;
-extern bool g_SuspendExemptHS;
-extern SendLevelType g_InputLevel;
 extern HotkeyCriterion *g_FirstHotCriterion, *g_LastHotCriterion;
 
 // Global variables for #HotIf (expression). See globaldata.cpp for comments.
@@ -138,19 +133,7 @@ extern int g_HSBufLength;
 extern HWND g_HShwnd;
 
 // Hot-string global settings:
-extern int g_HSPriority;
-extern int g_HSKeyDelay;
-extern SendModes g_HSSendMode;
-extern SendRawType g_HSSendRaw;
-extern bool g_HSCaseSensitive;
-extern bool g_HSConformToCase;
-extern bool g_HSDoBackspace;
-extern bool g_HSOmitEndChar;
-extern bool g_HSEndCharRequired;
-extern bool g_HSDetectWhenInsideWord;
-extern bool g_HSDoReset;
 extern bool g_HSResetUponMouseClick;
-extern bool g_HSSameLineAction;
 extern TCHAR g_EndChars[HS_MAX_END_CHARS + 1];
 
 // Global objects:
@@ -170,7 +153,6 @@ extern global_struct *g_array;
 extern CString g_WorkingDir;
 extern LPTSTR g_WorkingDirOrig;
 
-extern bool g_ForceKeybdHook;
 extern ToggleValueType g_ForceNumLock;
 extern ToggleValueType g_ForceCapsLock;
 extern ToggleValueType g_ForceScrollLock;

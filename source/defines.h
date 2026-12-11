@@ -904,6 +904,35 @@ struct HotkeyCriterion
 	ResultType Eval(LPTSTR aHotkeyName); // For HOT_IF_CALLBACK.
 };
 
+struct HotstringOptions
+{
+	int Priority = 0;
+	int KeyDelay = 0;
+	SendModes SendMode = SM_INPUT;
+	bool CaseSensitive = false;
+	bool ConformToCase = true;
+	bool DoBackspace = true;
+	bool OmitEndChar = false;
+	bool EndCharRequired = true;
+	bool DetectWhenInsideWord = false;
+	bool DoReset = false;
+	bool ExecuteAction = false;
+	bool SuspendExempt = false;
+	SendRawType SendRaw = SCM_NOT_RAW;
+};
+
+// Module-specific hotkey-related directive-controlled settings.
+struct HotkeyDirectives
+{
+	bool UseHook = false;
+	bool SuspendExempt = false; // #SuspendExempt, applies to hotkeys and hotstrings.
+	bool MaxThreadsBuffer = false;  // This feature usually does more harm than good, so it defaults to OFF.
+	UCHAR MaxThreadsPerHotkey = 1;
+	SendLevelType InputLevel = 0;
+	HotstringOptions HS;
+	HotkeyCriterion *HotIf = nullptr; // Not used directly; used to restore g->HotCriterion when a module is reopened.
+};
+
 
 class Func;                 // Forward declarations
 class UserFunc;             //
