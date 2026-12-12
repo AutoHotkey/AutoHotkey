@@ -584,8 +584,8 @@ bif_impl FResult FileGetAttrib(optl<StrArg> aPath, StrRet &aRetVal)
 	if (!*path)
 		return FR_E_ARG(0);
 
-	DWORD attr = GetFileAttributes(path);
-	if (attr == 0xFFFFFFFF)  // Failure, probably because file doesn't exist.
+	DWORD attr;
+	if (!DoesFilePatternExist(path, &attr, 0, false) || attr == INVALID_FILE_ATTRIBUTES)
 	{
 		g->LastError = GetLastError();
 		return FR_E_WIN32(g->LastError);
@@ -836,7 +836,7 @@ bif_impl FResult FileGetTime(optl<StrArg> aPath, optl<StrArg> aWhichTime, StrRet
 	g->LastError = 0; // Set default for successful return or non-Win32 errors.
 
 	auto path = aPath.has_value() ? aPath.value() : g->mLoopFile ? g->mLoopFile->file_path : _T("");
-	if (!*path)
+	if (!*path || FilePatternHasWildcards(path))
 		return FR_E_ARG(0);
 
 	FILETIME *which_time;
@@ -954,7 +954,7 @@ bif_impl FResult FileGetSize(optl<StrArg> aPath, optl<StrArg> aUnits, __int64 &a
 	g->LastError = 0; // Set default for successful return or non-Win32 errors.
 
 	auto path = aPath.has_value() ? aPath.value() : g->mLoopFile ? g->mLoopFile->file_path : _T("");
-	if (!*path)
+	if (!*path || FilePatternHasWildcards(path))
 		return FR_E_ARG(0);
 
 	BOOL got_file_size = false;

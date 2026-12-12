@@ -1459,54 +1459,68 @@ LPTSTR TranslateLFtoCRLF(LPCTSTR aString)
 
 
 
-bool DoesFilePatternExist(LPCTSTR aFilePattern, DWORD *aFileAttr, DWORD aRequiredAttr)
-// Returns true if the file/folder exists or false otherwise.
-// If non-NULL, aFileAttr's DWORD is set to the attributes of the file/folder if a match is found.
-// If there is no match, its contents are undefined.
+bool FilePatternHasWildcards(LPCTSTR aFilePattern)
 {
-	if (!aFilePattern || !*aFilePattern) return false;
 	// Fix for v1.0.35.12: Don't consider the question mark in "\\?\Volume{GUID}\" to be a wildcard.
 	// Such volume names are obtained from GetVolumeNameForVolumeMountPoint() and perhaps other functions.
 	// However, testing shows that wildcards beyond that first one should be seen as real wildcards
 	// because the wildcard match-method below does work for such volume names.
 	auto cp = _tcsncmp(aFilePattern, _T("\\\\?\\"), 4) ? aFilePattern : aFilePattern + 4;
-	if (StrChrAny(cp, _T("?*")))
-	{
-		WIN32_FIND_DATA wfd;
-		HANDLE hFile = FindFirstFile(aFilePattern, &wfd);
-		if (hFile == INVALID_HANDLE_VALUE)
-			return false;
-		// Skip . and .., which appear to always be listed first (for dir\* and dir\*.*).
-		while (wfd.cFileName[0] == '.' && (!wfd.cFileName[1] || wfd.cFileName[1] == '.' && !wfd.cFileName[2]))
-			if (!FindNextFile(hFile, &wfd))
-			{
-				FindClose(hFile);
-				return false;
-			}
-		if (aRequiredAttr) // Caller wants to check for a file/folder with specific attributes.
-		{
-			while ((wfd.dwFileAttributes & aRequiredAttr) != aRequiredAttr)
-				if (!FindNextFile(hFile, &wfd))
-				{
-					FindClose(hFile);
-					return false;
-				}
-			// Since above didn't return, a file/folder with the required attribute was found.
-		}
-		FindClose(hFile);
-		if (aFileAttr)
-			*aFileAttr = wfd.dwFileAttributes;
-		return true;
-	}
-    else
+	return StrChrAny(cp, _T("?*"));
+}
+
+
+
+bool DoesFilePatternExist(LPCTSTR aFilePattern, DWORD *aFileAttr, DWORD aRequiredAttr, bool aAllowWildcard)
+// Returns true if the file/folder exists or false otherwise.
+// If non-NULL, aFileAttr's DWORD is set to the attributes of the file/folder if a match is found.
+// If there is no match, its contents are undefined.
+{
+	if (!aFilePattern || !*aFilePattern) return false;
+	
+	if (!FilePatternHasWildcards(aFilePattern))
 	{
 		DWORD attr = GetFileAttributes(aFilePattern);
 		if (aRequiredAttr && (attr & aRequiredAttr) != aRequiredAttr)
 			return false;
 		if (aFileAttr)
 			*aFileAttr = attr;
-		return attr != 0xFFFFFFFF;
+		if (attr != INVALID_FILE_ATTRIBUTES)
+			return true;
+		DWORD err = GetLastError();
+		if (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND)
+			return false;
+		// Other common errors would be ERROR_SHARING_VIOLATION (locked/in use)
+		// or ERROR_ACCESS_DENIED (no FILE_READ_ATTRIBUTES right).  Fall back to
+		// FindFirstFile, which accesses the directory rather than the file.
 	}
+	else if (!aAllowWildcard)
+		return false;
+	WIN32_FIND_DATA wfd;
+	HANDLE hFile = FindFirstFile(aFilePattern, &wfd);
+	if (hFile == INVALID_HANDLE_VALUE)
+		return false;
+	// Skip . and .., which appear to always be listed first (for dir\* and dir\*.*).
+	while (wfd.cFileName[0] == '.' && (!wfd.cFileName[1] || wfd.cFileName[1] == '.' && !wfd.cFileName[2]))
+		if (!FindNextFile(hFile, &wfd))
+		{
+			FindClose(hFile);
+			return false;
+		}
+	if (aRequiredAttr) // Caller wants to check for a file/folder with specific attributes.
+	{
+		while ((wfd.dwFileAttributes & aRequiredAttr) != aRequiredAttr)
+			if (!FindNextFile(hFile, &wfd))
+			{
+				FindClose(hFile);
+				return false;
+			}
+		// Since above didn't return, a file/folder with the required attribute was found.
+	}
+	FindClose(hFile);
+	if (aFileAttr)
+		*aFileAttr = wfd.dwFileAttributes;
+	return true;
 }
 
 
