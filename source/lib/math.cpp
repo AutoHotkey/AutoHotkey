@@ -131,6 +131,10 @@ BIF_DECL(BIF_Mod)
 		{
 			if (param1.value_int64 == 0)
 				_f_throw(ERR_DIVIDEBYZERO, ErrorPrototype::ZeroDivision);
+			// Avoid INT64_MIN % -1 on x64, where it raises an SEH integer overflow exception.
+			// The result for Mod(x, -1) should always be 0, so param0 is not checked.
+			if (param1.value_int64 == -1)
+				_f_return_i(0);
 			// For performance, % is used vs. qmath for integers.
 			_f_return_i(param0.value_int64 % param1.value_int64);
 		}
