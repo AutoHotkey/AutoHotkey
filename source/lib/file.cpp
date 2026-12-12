@@ -585,8 +585,8 @@ bif_impl FResult FileGetAttrib(optl<StrArg> aPath, StrRet &aRetVal)
 	if (!*path)
 		return FR_E_ARG(0);
 
-	DWORD attr = GetFileAttributes(path);
-	if (attr == 0xFFFFFFFF)  // Failure, probably because file doesn't exist.
+	DWORD attr;
+	if (!DoesFilePatternExist(path, &attr, 0, false) || attr == INVALID_FILE_ATTRIBUTES)
 	{
 		g->LastError = GetLastError();
 		return FR_E_WIN32(g->LastError);
