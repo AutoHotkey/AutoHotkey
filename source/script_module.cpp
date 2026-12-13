@@ -299,7 +299,7 @@ Var *ScriptModule::AddNewImportVar(LPTSTR aVarName, Var *aAliasFor, ScriptImport
 		MemoryError();
 		return nullptr;
 	}
-	var->SetImport(aImp.mod, aAliasFor);
+	var->SetImport(aImp.mod, aAliasFor, aImp.mod != this && aImp.mod->mAllowSelfInit);
 	if (!aImp.is_export)
 		var->Scope() |= VAR_IMPORTED;
 	return var;
@@ -505,7 +505,7 @@ void Script::ReopenModule(ScriptModule *aMod)
 
 ScriptModule *Script::CreateModule(LPCTSTR aName, bool aIsFileModule)
 {
-	auto mod = new ScriptModule(aName, aIsFileModule);
+	auto mod = new ScriptModule(aName, aIsFileModule, true);
 	mod->mPrev = mLastModule;
 	mLastModule = mod;
 	return mod;

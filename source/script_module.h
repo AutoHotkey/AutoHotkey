@@ -38,6 +38,7 @@ public:
 	FileIndexType mFileIndex = 0;
 	FileIndexType mDirectiveFileIndex = ABSOLUTE_MAX_SOURCE_FILES;
 	bool mExecuted = false;
+	bool mAllowSelfInit = true;
 	bool mIsFileModule = false;
 	bool mIsBuiltinModule = false;
 	bool mHasWildcardExports = false;
@@ -64,7 +65,8 @@ public:
 	Var *AddNewImportVar(LPTSTR aVarName, Var *aAliasFor, ScriptImport &aImp);
 
 	ScriptModule() {}
-	ScriptModule(LPCTSTR aName, bool aIsFileModule) : mName(aName), mIsFileModule(aIsFileModule) {}
+	ScriptModule(LPCTSTR aName, bool aIsFileModule, bool aAllowSelfInit)
+		: mName(aName), mIsFileModule(aIsFileModule), mAllowSelfInit(aAllowSelfInit) {}
 
 	void *operator new(size_t aBytes) {return SimpleHeap::Alloc(aBytes);}
 	void *operator new[](size_t aBytes) {return SimpleHeap::Alloc(aBytes);}

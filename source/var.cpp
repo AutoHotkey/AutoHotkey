@@ -1469,12 +1469,14 @@ ResultType Var::SelfInitialize()
 
 
 
-void Var::SetImport(IObject *aModule, Var *aImported)
+void Var::SetImport(IObject *aModule, Var *aImported, bool aSelfInit)
 {
 	mObject = aModule;
 	mAliasFor = aImported;
 	mType = aImported ? VAR_ALIAS : VAR_CONSTANT;
-	mAttrib |= VAR_ATTRIB_UNINITIALIZED | VAR_ATTRIB_HAS_ASSIGNMENT;
+	mAttrib = VAR_ATTRIB_HAS_ASSIGNMENT; // Reset.
+	if (aSelfInit)
+		mAttrib |= VAR_ATTRIB_UNINITIALIZED;
 	if (!aImported)
 	{
 		mAttrib |= VAR_ATTRIB_IS_OBJECT;

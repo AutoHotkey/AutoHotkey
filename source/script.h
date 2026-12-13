@@ -2173,8 +2173,8 @@ private:
 #endif
 	FuncList mFuncs;
 
-	ScriptModule mBuiltinModule { _T("AHK"), false };
-	ScriptModule mDefaultModule { _T("__Main"), true };
+	ScriptModule mBuiltinModule { _T("AHK"), false, false };
+	ScriptModule mDefaultModule { _T("__Main"), true, false };
 	ScriptModule *mCurrentModule = &mBuiltinModule;
 	ScriptModule *mLastModule = &mDefaultModule;
 	
