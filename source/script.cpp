@@ -12192,12 +12192,7 @@ ResultType Line::PerformAssign()
 		if (mArg[1].postfix->symbol == SYM_VAR && mArg[1].postfix->var->IsUninitialized())
 		{
 			auto var = mArg[1].postfix->var;
-			if (var->CanSelfInitialize()) // Imported variable.
-			{
-				auto result = var->SelfInitialize();
-				if (result != OK)
-					return result;
-			}
+			ASSERT(!var->CanSelfInitialize()); // is_expression should have been true in that case.
 			if (var->IsUninitialized() && mArg[1].postfix->var_usage == VARREF_READ)
 				return g_script.VarUnsetError(var);
 		}
@@ -12821,7 +12816,7 @@ ResultType Script::PreparseVarRefs(Line *aStartingLine)
 					// (unless it's a constant which was converted to SYM_OBJECT above).
 					arg.type = ARG_TYPE_NORMAL;
 				}
-				else
+				else if (!arg.postfix->var->CanSelfInitialize()) // Exclude imported global variables, which may need ExpandExpression to execute the module.
 				{
 					// This arg can be optimized by avoiding ExpandExpression.
 					arg.deref = (DerefType *)arg.postfix->var;
