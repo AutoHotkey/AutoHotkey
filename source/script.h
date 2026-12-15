@@ -2331,7 +2331,7 @@ public:
 	ResultType SetTrayIcon(LPCTSTR aIconFile, int aIconNumber, ToggleValueType aFreezeIcon);
 	void SetTrayTip(LPTSTR aText);
 	ResultType AutoExecSection();
-	ResultType ExecuteModule(ScriptModule *aModule);
+	void ExecuteModule(ScriptModule *aModule);
 	bool IsPersistent();
 	void ExitIfNotPersistent(ExitReasons aExitReason);
 	ResultType Edit(LPCTSTR aFileName = nullptr);

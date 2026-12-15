@@ -1076,16 +1076,21 @@ ResultType Script::AutoExecSection()
 
 	ResultType result = OK;
 
-	// Execute all modules, in reverse order of creation.
-	for (auto mod = mLastModule; mod; mod = mod->mPrev)
-	{
-		result = ExecuteModule(mod);
-		if (result != OK && result != EARLY_RETURN)
-			break;
-	}
+	// Imports from AHK and __Main are excluded from the SelfInitialize mechanism,
+	// but for clarity also mark the modules as having started execution.
+	mBuiltinModule.mExecuted = true;
+	mDefaultModule.mExecuted = true;
 
-	// Reset current module in case ListVars is used without g->CurrentFunc set.
-	mCurrentModule = &mDefaultModule;
+	// Execute any "#Module AHK" fragments.
+	if (mBuiltinModule.mFirstLine)
+	{
+		mCurrentModule = &mBuiltinModule;
+		result = mBuiltinModule.mFirstLine->ExecUntil(UNTIL_RETURN);
+	}
+	// Execute __Main (unless it's empty or the thread already exited).
+	mCurrentModule = &mDefaultModule; // Set this unconditionally, for ListVars afterward.
+	if (result && result != EARLY_EXIT && mDefaultModule.mFirstLine)
+		result = mDefaultModule.mFirstLine->ExecUntil(UNTIL_RETURN);
 
 	// REMEMBER: The ExecUntil() call above will never return if the AutoExec section never finishes
 	// (e.g. infinite loop) or it uses Exit/ExitApp.
@@ -1107,19 +1112,33 @@ ResultType Script::AutoExecSection()
 
 
 
-ResultType Script::ExecuteModule(ScriptModule *aModule)
+void Script::ExecuteModule(ScriptModule *aModule)
 {
 	if (!aModule->mFirstLine || aModule->mExecuted)
-		return OK;
-
-	auto current_func = g->CurrentFunc; // Can be non-null when called by SelfInitialize().
-	g->CurrentFunc = nullptr;
+		return;
 	aModule->mExecuted = true; // Set first to block recursion in cases where imp->mod imports aModule.
+	// The backup approach is used to avoid #MaxThreads imposing a limit on the recursion
+	// of module execution.  Sometimes g == &g_default (e.g. for calls via C callback or COM),
+	// in which case we want to avoid letting the module temporarily affect thread defaults.
+	// Backups could be avoided when g_nThreads < g_MaxThreadsTotal, but that would mean this
+	// counts toward the #MaxThreads limit (preventing other threads from launching) without
+	// actually being subject to the limit.
+	bool use_backup = g != &g_default;
+	global_struct backup;
+	if (use_backup)
+		backup = *g;
+	else
+		++g;
+	InitNewThread(0, true, false);
 	auto prev = std::exchange(mCurrentModule, aModule);
 	auto result = aModule->mFirstLine->ExecUntil(UNTIL_RETURN);
+	if (g->ThrownToken)
+		g_script.FreeExceptionToken(g->ThrownToken);
 	mCurrentModule = prev;
-	g->CurrentFunc = current_func;
-	return result;
+	if (use_backup)
+		*g = backup;
+	else
+		--g;
 }
 
 
@@ -1495,19 +1514,6 @@ UINT Script::LoadFromFile(LPCTSTR aFileSpec)
 
 	if (!CloseCurrentModule() || !ResolveImports())
 		return LOADING_FAILED;
-
-	if (mBuiltinModule.mFirstLine) // `#Module AHK` was used.
-	{
-		// Add AHK module last, so it will execute first.  Must be done before Preparse calls.
-		// Other modules use a flagged alias (Var::SetImport) for every imported name to trigger
-		// module execution on first reference, but that would be wasteful for the built-in
-		// module since built-in functions are usually called very often and early.
-		mBuiltinModule.mPrev = mLastModule;
-		mLastModule = &mBuiltinModule;
-		// Ensure the list isn't circular:
-		ASSERT(mDefaultModule.mPrev == &mBuiltinModule);
-		mDefaultModule.mPrev = nullptr;
-	}
 
 	// Preparse all expressions and resolve all variable references.  The outer-most scope
 	// is preparsed first, then each function, working inward through all nested functions.

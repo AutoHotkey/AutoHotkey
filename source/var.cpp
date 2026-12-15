@@ -1442,9 +1442,8 @@ ResultType Var::SelfInitialize()
 		}
 
 		var.mAttrib &= ~VAR_ATTRIB_UNINITIALIZED; // Only make one attempt; prevents recursion.
-		result = g_script.ExecuteModule(mod);
-		if (result != OK && result != EARLY_RETURN)
-			return result;
+		
+		g_script.ExecuteModule(mod);
 
 		g_script.mCurrLine = caller_line; // Restore this for any subsequent error reports.
 
