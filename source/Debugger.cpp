@@ -106,7 +106,7 @@ inline bool BreakpointLineIsSlippery(Line *aLine)
 Line *Debugger::FindFirstLineForBreakpoint(int file_index, UINT line_no)
 {
 	Line *best_line = nullptr;
-	for (auto mod = g_script.mLastModule; mod; mod = mod->mPrev)
+	for (auto mod = g_script.mFirstModule; mod; mod = mod->mNext)
 		if (mod->mFileIndex == file_index || mod->HasFileIndex(file_index))
 		{
 			if (auto line = FindFirstLineForBreakpoint(file_index, line_no, mod->mFirstLine))

@@ -1435,7 +1435,7 @@ void Script::TerminateApp(ExitReasons aExitReason, int aExitCode)
 		g_AllowInterruption = FALSE;
 		g->IsPaused = false;
 
-		for (auto mod = mLastModule; mod; mod = mod->mPrev)
+		for (auto mod = mFirstModule; mod; mod = mod->mNext)
 			ReleaseVarObjects(mod->mVars);
 		ReleaseStaticVarObjects(mFuncs);
 	}
@@ -1508,9 +1508,10 @@ UINT Script::LoadFromFile(LPCTSTR aFileSpec)
 	}
 #endif
 
-	// Place the default module at the beginning of the list in case #Import is used in #Module AHK.
-	ASSERT(mDefaultModule.mPrev == nullptr);
-	mDefaultModule.mPrev = &mBuiltinModule;
+	// Place the AHK module at the beginning of the list in case #Import is used in #Module AHK
+	// (in which case we need ResolveImports() to resolve them).
+	mBuiltinModule.mNext = &mDefaultModule;
+	mFirstModule = &mBuiltinModule;
 
 	if (!CloseCurrentModule() || !ResolveImports())
 		return LOADING_FAILED;
@@ -7582,7 +7583,7 @@ ResultType Script::AddGroup(LPCTSTR aGroupName)
 
 ResultType Script::PreparseExpressions()
 {
-	for (mCurrentModule = mLastModule; mCurrentModule; mCurrentModule = mCurrentModule->mPrev)
+	for (mCurrentModule = mFirstModule; mCurrentModule; mCurrentModule = mCurrentModule->mNext)
 		if (!PreparseExpressions(mCurrentModule->mFirstLine))
 			return FAIL;
 	return OK;
@@ -7661,7 +7662,7 @@ ResultType Script::PreparseExpressions(FuncList &aFuncs)
 
 ResultType Script::PreparseCommands()
 {
-	for (mCurrentModule = mLastModule; mCurrentModule; mCurrentModule = mCurrentModule->mPrev)
+	for (mCurrentModule = mFirstModule; mCurrentModule; mCurrentModule = mCurrentModule->mNext)
 		if (!PreparseCommands(mCurrentModule))
 			return FAIL;
 	mCurrentModule = &mDefaultModule; // Reset in case debugger queries properties prior to AutoExecSection().
@@ -12714,7 +12715,7 @@ ResultType Script::PreparseVarRefs()
 	}
 	g->CurrentFunc = nullptr;
 
-	for (mCurrentModule = mLastModule; mCurrentModule; mCurrentModule = mCurrentModule->mPrev)
+	for (mCurrentModule = mFirstModule; mCurrentModule; mCurrentModule = mCurrentModule->mNext)
 	{
 		ResolveIndirectImports();
 

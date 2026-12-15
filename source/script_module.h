@@ -8,6 +8,7 @@ struct ScriptImport
 	ScriptImport *next = nullptr; // Linked list of all imports in definition order.
 	ScriptImport *prev = nullptr; // Linked list of all imports in this or an outer scope, in reverse definition order.
 	UserFunc *scope = nullptr;
+	ScriptModule *into_module = nullptr, *file_module = nullptr;
 	LineNumberType line_number = 0;
 	FileIndexType file_index = 0;
 	bool wildcard = false;
@@ -29,14 +30,14 @@ public:
 	LPCTSTR mName = nullptr;
 	Line *mFirstLine = nullptr, *mLastLine = nullptr;
 	Label *mFirstLabel = nullptr, *mLastLabel = nullptr;
-	ScriptImport *mFirstImport = nullptr, *mLastParsedImport = nullptr, *mLastGlobalImport = nullptr;
-	ScriptModule *mPrev = nullptr;
+	ScriptImport *mLastGlobalImport = nullptr;
+	ScriptModule *mNext = nullptr;
 	VarList mVars;
 	UnresolvedBaseClass *mUnresolvedBaseClass = nullptr;
 	FileIndexType *mFiles = nullptr, mFilesCount = 0, mFilesCountMax = 0;
 	LineNumberType mDirectiveLineNumber = 0;
 	FileIndexType mFileIndex = 0;
-	FileIndexType mDirectiveFileIndex = ABSOLUTE_MAX_SOURCE_FILES;
+	FileIndexType mDirectiveFileIndex = INVALID_FILE_INDEX;
 	bool mExecuted = false;
 	bool mAllowSelfInit = true;
 	bool mIsFileModule = false;
