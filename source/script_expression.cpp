@@ -248,7 +248,7 @@ LPTSTR Line::ExpandExpression(int aArgIndex, ResultType &aResult, ResultToken *a
 					this_token.SetValue(result, result_length);
 					goto push_this_token;
 				} // end if (reading a var of type VAR_VIRTUAL)
-				if (this_token.var->IsUninitializedSelf() || this_token.var->IsUninitializedAliasFor())
+				if (this_token.var->IsUninitializedSelf() || this_token.var->IsUninitialized())
 				{
 					if (this_token.var->CanSelfInitialize())
 					{

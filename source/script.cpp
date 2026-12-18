@@ -348,6 +348,8 @@ Script::Script()
 	mNIC.hWnd = NULL;  // Set this as an indicator that it tray icon is not installed.
 
 	mBuiltinModule.mIsBuiltinModule = true;
+	mDefaultModule.mExecution = ExecutionPhase::None; // Disable execution on reference; it will be executed explicitly.
+	mBuiltinModule.mExecution = ExecutionPhase::None;
 	
 	// This is done here rather than in Init() because by then CreateRootPrototypes()
 	// definitely would have already caused functions to be added to the list.
@@ -1076,21 +1078,12 @@ ResultType Script::AutoExecSection()
 
 	ResultType result = OK;
 
-	// Imports from AHK and __Main are excluded from the SelfInitialize mechanism,
-	// but for clarity also mark the modules as having started execution.
-	mBuiltinModule.mExecuted = true;
-	mDefaultModule.mExecuted = true;
+	// Execute any "#Module AHK" fragments and their imported modules.
+	result = ExecuteModule(&mBuiltinModule, false);
 
-	// Execute any "#Module AHK" fragments.
-	if (mBuiltinModule.mFirstLine)
-	{
-		mCurrentModule = &mBuiltinModule;
-		result = mBuiltinModule.mFirstLine->ExecUntil(UNTIL_RETURN);
-	}
 	// Execute __Main (unless it's empty or the thread already exited).
-	mCurrentModule = &mDefaultModule; // Set this unconditionally, for ListVars afterward.
-	if (result && result != EARLY_EXIT && mDefaultModule.mFirstLine)
-		result = mDefaultModule.mFirstLine->ExecUntil(UNTIL_RETURN);
+	if (result && result != EARLY_EXIT)
+		result = ExecuteModule(&mDefaultModule, false);
 
 	// REMEMBER: The ExecUntil() call above will never return if the AutoExec section never finishes
 	// (e.g. infinite loop) or it uses Exit/ExitApp.
@@ -1106,39 +1099,82 @@ ResultType Script::AutoExecSection()
 	// Now that the auto-execute thread has finished, ensure that the very first g-item is always
 	// interruptible.  This avoids having to treat the first g-item as special in various places.
 	global_maximize_interruptibility(*g); // See below.
+	
+	mCurrentModule = &mDefaultModule; // Ensure this is set in case ListVars is used while idle.
 
 	return result;
 }
 
 
 
-void Script::ExecuteModule(ScriptModule *aModule)
+void Script::ExecuteSubmodules(ScriptModule &aModule)
 {
-	if (!aModule->mFirstLine || aModule->mExecuted)
+	if (!aModule.IsFileModule())
 		return;
-	aModule->mExecuted = true; // Set first to block recursion in cases where imp->mod imports aModule.
+
+	// Execute each sub-module of aModule except if *NoRun or *Lazy.
+	for (auto mod = aModule.mNext; mod && mod->mFileIndex == aModule.mFileIndex; mod = mod->mNext)
+		if (mod->mExecution == ExecutionPhase::Unspecified)
+			ExecuteModule(mod);
+}
+
+
+
+void Script::ExecuteImportedModules(ScriptImport &aImport)
+{
+	// Recursive call to execute top-down.
+	if (aImport.prev)
+		ExecuteImportedModules(*aImport.prev);
+
+	// Execute each of aModule's imported modules if aPhase matches the execution
+	// phase set either by the #Import or by default for the imported module.
+	if (aImport.execution == ExecutionPhase::Unspecified)
+		ExecuteModule(aImport.mod);
+}
+
+
+
+ResultType Script::ExecuteModule(ScriptModule *aModule, bool aNewThread)
+{
+	if (aModule->mExecution == ExecutionPhase::Started)
+		return OK;
+	ResultType result = OK;
+	aModule->mExecution = ExecutionPhase::Started; // Set first to block recursion in cases where imp->mod imports aModule.
+	if (aModule->mLastGlobalImport)
+		ExecuteImportedModules(*aModule->mLastGlobalImport);
 	// The backup approach is used to avoid #MaxThreads imposing a limit on the recursion
 	// of module execution.  Sometimes g == &g_default (e.g. for calls via C callback or COM),
 	// in which case we want to avoid letting the module temporarily affect thread defaults.
 	// Backups could be avoided when g_nThreads < g_MaxThreadsTotal, but that would mean this
 	// counts toward the #MaxThreads limit (preventing other threads from launching) without
 	// actually being subject to the limit.
-	bool use_backup = g != &g_default;
-	global_struct backup;
-	if (use_backup)
-		backup = *g;
-	else
-		++g;
-	InitNewThread(0, true, false);
-	auto prev = std::exchange(mCurrentModule, aModule);
-	auto result = aModule->mFirstLine->ExecUntil(UNTIL_RETURN);
-	if (g->ThrownToken)
-		g_script.FreeExceptionToken(g->ThrownToken);
-	mCurrentModule = prev;
-	if (use_backup)
-		*g = backup;
-	else
-		--g;
+	if (aModule->mFirstLine)
+	{
+		bool use_backup = g != &g_default;
+		global_struct backup;
+		if (aNewThread)
+		{
+			if (use_backup)
+				backup = *g;
+			else
+				++g;
+			InitNewThread(0, true, false);
+		}
+		auto prev = std::exchange(mCurrentModule, aModule);
+		result = aModule->mFirstLine->ExecUntil(UNTIL_RETURN);
+		if (g->ThrownToken)
+			FreeExceptionToken(g->ThrownToken);
+		mCurrentModule = prev;
+		if (aNewThread)
+		{
+			if (use_backup)
+				*g = backup;
+			else
+				--g;
+		}
+	}
+	ExecuteSubmodules(*aModule);
+	return result;
 }
 
 

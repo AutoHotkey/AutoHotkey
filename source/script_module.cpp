@@ -70,10 +70,30 @@ ScriptModule *Script::FindDirectiveModule(LPCTSTR aName, ScriptModule *aFileModu
 }
 
 
-ResultType Script::ParseModuleDirective(LPCTSTR aName)
+ResultType Script::ParseModuleDirective(LPTSTR aName)
 {
 	auto outer = mLoadingModule;
-	auto mod = FindDirectiveModule(aName, outer);
+	ScriptModule *mod = nullptr;
+
+	ExecutionPhase execution = ExecutionPhase::Unspecified;
+
+	auto name_end = find_identifier_end(aName);
+	if (IS_SPACE_OR_TAB(*name_end) || *aName == '*')
+	{
+		auto suffix = omit_leading_whitespace(name_end);
+		if (ParseModuleOption(suffix, execution) && !*suffix)
+		{
+			if (aName == name_end)
+				mod = mLoadingModule;
+			else
+				*name_end = '\0'; // Terminate name within caller's buffer.
+		}
+	}
+
+	if (!mod)
+	{
+		mod = FindDirectiveModule(aName, outer);
+	}
 	if (!mod)
 	{
 		if (!Var::ValidateName(aName, DISPLAY_MODULE_ERROR))
@@ -94,6 +114,12 @@ ResultType Script::ParseModuleDirective(LPCTSTR aName)
 	else if (mCombinedLineNumber == mod->mDirectiveLineNumber && mCurrFileIndex == mod->mDirectiveFileIndex)
 	{
 		return ScriptError(_T("#Module in duplicate #Include."));
+	}
+	if (execution != ExecutionPhase::Unspecified)
+	{
+		if (mod->IsFileModule() || mod->mIsBuiltinModule) // Valid only for sub-modules.
+			return ScriptError(ERR_PARAM1_INVALID, aName);
+		mod->mExecution = execution;
 	}
 	if (mod != mCurrentModule)
 	{
@@ -121,6 +147,7 @@ ResultType Script::ParseImportDirective(LPTSTR aBuf)
 	LPTSTR var_name = nullptr, var_name_end = nullptr;
 	LPTSTR names = nullptr, names_end = nullptr;
 	bool import_file = false, import_wildcard = false;
+	ExecutionPhase execution = ExecutionPhase::Unspecified;
 
 	if (import_file = (*cp == '"' || *cp == '\''))
 	{
@@ -150,6 +177,11 @@ ResultType Script::ParseImportDirective(LPTSTR aBuf)
 				return FAIL;
 			cp = omit_leading_whitespace(var_name_end);
 		}
+
+		// Parse optional execution option.
+		if (ParseModuleOption(cp, execution))
+			cp = omit_leading_whitespace(cp);
+
 		if (*cp == '{')
 		{
 			names = cp + 1;
@@ -186,6 +218,8 @@ ResultType Script::ParseImportDirective(LPTSTR aBuf)
 	imp->scope = g->CurrentFunc;
 	imp->into_module = mCurrentModule;
 	imp->file_module = mLoadingModule;
+	if (execution != ExecutionPhase::Unspecified)
+		imp->execution = execution;
 	// Reverse list of imports in current scope.
 	auto &last = imp->scope ? imp->scope->mImports : mCurrentModule->mLastGlobalImport;
 	imp->prev = last;
@@ -200,13 +234,34 @@ ResultType Script::ParseImportDirective(LPTSTR aBuf)
 }
 
 
+bool Script::ParseModuleOption(LPTSTR &aBuf, ExecutionPhase &aPhase)
+{
+	auto cp = aBuf + (*aBuf == '*');
+	if (!_tcsnicmp(cp, _T("NoRun"), 5))
+	{
+		cp += 5;
+		aPhase = ExecutionPhase::None;
+	}
+	else if (!_tcsnicmp(cp, _T("Lazy"), 4))
+	{
+		cp += 4;
+		aPhase = ExecutionPhase::Lazy;
+	}
+	else
+		return false;
+	// If a match is found, caller will validate the next character.
+	aBuf = cp;
+	return true;
+}
+
+
 Var *Script::FindImportedVar(LPCTSTR aVarName)
 {
 	return CurrentModule()->FindImportedVar(aVarName);
 }
 
 
-Var *ScriptModule::FindImportedVar(LPCTSTR aVarName)
+Var *ScriptModule::FindImportedVar(LPCTSTR aVarName, bool aForceAlias)
 {
 	if (*aVarName == '_')
 		return nullptr;
@@ -234,7 +289,8 @@ Var *ScriptModule::FindImportedVar(LPCTSTR aVarName)
 			}
 			if (var && var->IsExported())
 			{
-				if (imp->mod->mExecuted)
+				if (!aForceAlias && (imp->execution == ExecutionPhase::None // #Import *NoRun.
+					|| imp->mod->mExecution == ExecutionPhase::Started)) // Module has started executing.
 					return var;
 				// AddNewImportVar must be used to support executing the module on first reference.
 				return AddNewImportVar(var->mName, var, *imp);
@@ -300,7 +356,7 @@ Var *ScriptModule::AddNewImportVar(LPTSTR aVarName, Var *aAliasFor, ScriptImport
 		MemoryError();
 		return nullptr;
 	}
-	var->SetImport(aImp.mod, aAliasFor, aImp.mod != this && aImp.mod->mAllowSelfInit);
+	var->SetImport(aImp.mod, aAliasFor, !(aImp.execution == ExecutionPhase::None || aImp.mod->mExecution == ExecutionPhase::Started));
 	if (!aImp.is_export)
 		var->Scope() |= VAR_IMPORTED;
 	return var;
@@ -319,7 +375,7 @@ void Script::ResolveIndirectImports()
 		if (!var->IsDeclared() && !var->IsAssignedSomewhere())
 		{
 			ASSERT(!var->IsAlias() && !var->IsDirectConstant());
-			auto alias = mCurrentModule->FindImportedVar(var->mName);
+			auto alias = mCurrentModule->FindImportedVar(var->mName, true);
 			ASSERT(!alias || alias == var); // If null, a VarUnset warning will be issued later.
 		}
 	}
@@ -492,7 +548,7 @@ void Script::ReopenModule(ScriptModule *aMod)
 
 ScriptModule *Script::CreateModule(LPCTSTR aName, bool aIsFileModule)
 {
-	auto mod = new ScriptModule(aName, aIsFileModule, true);
+	auto mod = new ScriptModule(aName, aIsFileModule);
 	mLastModule->mNext = mod;
 	mLastModule = mod;
 	return mod;

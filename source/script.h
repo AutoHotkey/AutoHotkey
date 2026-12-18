@@ -2174,8 +2174,8 @@ private:
 #endif
 	FuncList mFuncs;
 
-	ScriptModule mBuiltinModule { _T("AHK"), false, false };
-	ScriptModule mDefaultModule { _T("__Main"), true, false };
+	ScriptModule mBuiltinModule { _T("AHK"), false };
+	ScriptModule mDefaultModule { _T("__Main"), true };
 	ScriptModule *mCurrentModule = &mBuiltinModule; // Current module being executed or parsed (may be a #Module).
 	ScriptModule *mLoadingModule = &mDefaultModule; // Current module being loaded from file.
 	ScriptModule *mFirstModule = &mDefaultModule, *mLastModule = &mDefaultModule;
@@ -2334,7 +2334,9 @@ public:
 	ResultType SetTrayIcon(LPCTSTR aIconFile, int aIconNumber, ToggleValueType aFreezeIcon);
 	void SetTrayTip(LPTSTR aText);
 	ResultType AutoExecSection();
-	void ExecuteModule(ScriptModule *aModule);
+	void ExecuteSubmodules(ScriptModule &aModule);
+	void ExecuteImportedModules(ScriptImport &aImport);
+	ResultType ExecuteModule(ScriptModule *aModule, bool aNewThread = true);
 	bool IsPersistent();
 	void ExitIfNotPersistent(ExitReasons aExitReason);
 	ResultType Edit(LPCTSTR aFileName = nullptr);
@@ -2429,8 +2431,9 @@ public:
 	HotkeyDirectives &HotkeyDefaults() { return mIsReadyToExecute ? mDefaultModule.mHK : CurrentModule()->mHK; }
 
 	ScriptModule *FindDirectiveModule(LPCTSTR aName, ScriptModule *aFileModule);
-	ResultType ParseModuleDirective(LPCTSTR aName);
+	ResultType ParseModuleDirective(LPTSTR aName);
 	ResultType ParseImportDirective(LPTSTR aBuf);
+	bool ParseModuleOption(LPTSTR &aBuf, ExecutionPhase &aPhase);
 	ResultType CloseCurrentModule();
 	void ReopenModule(ScriptModule *aMod);
 	ScriptModule *CreateModule(LPCTSTR aName, bool aIsFileModule);

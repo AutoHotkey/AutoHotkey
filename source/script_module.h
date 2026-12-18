@@ -1,6 +1,15 @@
 #pragma once
 
 
+enum class ExecutionPhase : UCHAR
+{
+	Unspecified,
+	Lazy,
+	None,
+	Started
+};
+
+
 struct ScriptImport
 {
 	LPTSTR names = nullptr, mod_path = nullptr, mod_name = nullptr, var_name = nullptr;
@@ -13,6 +22,7 @@ struct ScriptImport
 	FileIndexType file_index = 0;
 	bool wildcard = false;
 	bool is_export = false;
+	ExecutionPhase execution = ExecutionPhase::Unspecified;
 
 	ScriptImport() {}
 	ScriptImport(ScriptModule *aMod) : mod(aMod), names(_T("*")), wildcard(true) {}
@@ -38,8 +48,7 @@ public:
 	LineNumberType mDirectiveLineNumber = 0;
 	FileIndexType mFileIndex = 0;
 	FileIndexType mDirectiveFileIndex = INVALID_FILE_INDEX;
-	bool mExecuted = false;
-	bool mAllowSelfInit = true;
+	ExecutionPhase mExecution = ExecutionPhase::Unspecified;
 	bool mIsFileModule = false;
 	bool mIsBuiltinModule = false;
 	bool mHasWildcardExports = false;
@@ -61,13 +70,13 @@ public:
 	ResultType AddFileIndex(FileIndexType aFile);
 
 	IObject *FindGlobalObject(LPCTSTR aName);
-	Var *FindImportedVar(LPCTSTR aName);
+	Var *FindImportedVar(LPCTSTR aName, bool aForceAlias = false);
 	Var *FindImportableVar(LPCTSTR aName, bool aAllowCreate = false);
 	Var *AddNewImportVar(LPTSTR aVarName, Var *aAliasFor, ScriptImport &aImp);
 
 	ScriptModule() {}
-	ScriptModule(LPCTSTR aName, bool aIsFileModule, bool aAllowSelfInit)
-		: mName(aName), mIsFileModule(aIsFileModule), mAllowSelfInit(aAllowSelfInit) {}
+	ScriptModule(LPCTSTR aName, bool aIsFileModule)
+		: mName(aName), mIsFileModule(aIsFileModule) {}
 
 	void *operator new(size_t aBytes) {return SimpleHeap::Alloc(aBytes);}
 	void *operator new[](size_t aBytes) {return SimpleHeap::Alloc(aBytes);}

@@ -913,11 +913,6 @@ public:
 		return mAttrib & VAR_ATTRIB_UNINITIALIZED;
 	}
 
-	bool IsUninitializedAliasFor()
-	{
-		return mType == VAR_ALIAS && (mAliasFor->mAttrib & VAR_ATTRIB_UNINITIALIZED);
-	}
-
 	bool IsUninitialized()
 	{
 		Var &var = *ResolveAlias();
