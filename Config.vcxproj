@@ -19,7 +19,7 @@
     <!-- CharacterSet may be set on command-line:
       MSBuild AutoHotkeyx.sln /p:Configuration=Release;CharacterSet=MultiByte -->
     <CharacterSet>Unicode</CharacterSet>
-    <!-- Set default for '(mbcs)' configurations. Can also be overridden on command-line, but that wouldn't make sense. -->
+    <!-- Set default for '(mbcs)' configurations. Can also be overridden on the command line, but that wouldn't make sense. -->
     <CharacterSet Condition="$(Configuration.Contains('mbcs'))">MultiByte</CharacterSet>
     
     <!-- global setting -->
