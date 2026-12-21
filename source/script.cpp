@@ -1094,7 +1094,7 @@ ResultType Script::AutoExecSection()
 
 	// Check if an exception has been thrown
 	if (g->ThrownToken)
-		g_script.FreeExceptionToken(g->ThrownToken);
+		FreeExceptionToken(g->ThrownToken);
 
 	// Now that the auto-execute thread has finished, ensure that the very first g-item is always
 	// interruptible.  This avoids having to treat the first g-item as special in various places.
