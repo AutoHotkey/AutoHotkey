@@ -185,7 +185,7 @@ LPTSTR Line::ExpandExpression(int aArgIndex, ResultType &aResult, ResultToken *a
 				this_token.var = temp_var;
 				this_token.symbol = SYM_VAR;
 			}
-			if (this_token.symbol == SYM_VAR && (!VARREF_IS_WRITE(this_token.var_usage) || this_token.var_usage == VARREF_LVALUE_MAYBE))
+			if (this_token.symbol == SYM_VAR)
 			{
 				if (this_token.var->IsVirtual() && (VARREF_IS_READ(this_token.var_usage) || this_token.var_usage == VARREF_ISSET))
 				{
