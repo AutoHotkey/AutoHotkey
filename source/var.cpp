@@ -1429,8 +1429,21 @@ ResultType Var::SelfInitialize()
 			ASSERT(!var.IsObject() && (!var.mObject || dynamic_cast<ScriptModule*>(var.mObject)));
 			mod = (ScriptModule*)var.mObject;
 			cur = var.mAliasFor;
-			if (cur->IsAlias())
-				var.mAliasFor = cur->mAliasFor; // Flatten multi-level alias.
+
+			// Resolve recursive aliases here so that they don't need to be resolved repeatedly and
+			// in case other parts of the code don't expect them to occur at runtime. The inner loop
+			// turns A-B-C-D into A-D rather than A-C-D.
+			for (Var *target; (target = var.mAliasFor)->IsAlias(); )
+			{
+				var.mAliasFor = target->mAliasFor;
+				if (target->IsObject())
+				{
+					// Store the VarRef properly so that GetRef() won't make it var -> VarRef -> VarRef.
+					var._SetObject(target->mObject);
+					var.mObject->AddRef();
+					break;
+				}
+			}
 		}
 		else
 		{
