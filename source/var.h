@@ -895,7 +895,7 @@ public:
 	void operator delete[](void *aPtr) {}
 
 	ResultType SelfInitialize();
-	void SetImport(IObject *aModule, Var *aImported, bool aSelfInit);
+	void SetImport(IObject *aModule, Var *aImported, bool aSelfInitRunsModule);
 
 	bool CanSelfInitialize()
 	{

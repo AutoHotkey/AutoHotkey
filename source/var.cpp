@@ -1426,7 +1426,7 @@ ResultType Var::SelfInitialize()
 		Var &var = *cur;
 		if (var.mType == VAR_ALIAS) // Import.
 		{
-			ASSERT(dynamic_cast<ScriptModule*>(var.mObject));
+			ASSERT(!var.IsObject() && (!var.mObject || dynamic_cast<ScriptModule*>(var.mObject)));
 			mod = (ScriptModule*)var.mObject;
 			cur = var.mAliasFor;
 			if (cur->IsAlias())
@@ -1443,9 +1443,13 @@ ResultType Var::SelfInitialize()
 
 		var.mAttrib &= ~VAR_ATTRIB_UNINITIALIZED; // Only make one attempt; prevents recursion.
 		
-		g_script.ExecuteModule(mod);
-
-		g_script.mCurrLine = caller_line; // Restore this for any subsequent error reports.
+		// mod can be null if *NoRun was used, in which case SelfInitialize() is just
+		// being used to ensure multi-level aliases are flattened before evaluation.
+		if (mod)
+		{
+			g_script.ExecuteModule(mod);
+			g_script.mCurrLine = caller_line; // Restore this for any subsequent error reports.
+		}
 
 		if (!cur->CanSelfInitialize())
 			// cur is either the module itself or an import which doesn't need initialization.
@@ -1468,17 +1472,22 @@ ResultType Var::SelfInitialize()
 
 
 
-void Var::SetImport(IObject *aModule, Var *aImported, bool aSelfInit)
+void Var::SetImport(IObject *aModule, Var *aImported, bool aSelfInitRunsModule)
 {
-	mObject = aModule;
-	mAliasFor = aImported;
-	mType = aImported ? VAR_ALIAS : VAR_CONSTANT;
-	mAttrib = VAR_ATTRIB_HAS_ASSIGNMENT; // Reset.
-	if (aSelfInit)
-		mAttrib |= VAR_ATTRIB_UNINITIALIZED;
-	if (!aImported)
+	if (aImported)
 	{
-		mAttrib |= VAR_ATTRIB_IS_OBJECT;
+		mType = VAR_ALIAS;
+		mAliasFor = aImported;
+		mObject = aSelfInitRunsModule ? aModule : nullptr;
+		mAttrib = VAR_ATTRIB_HAS_ASSIGNMENT | VAR_ATTRIB_UNINITIALIZED; // Reset.
+	}
+	else
+	{
+		mType = VAR_CONSTANT;
+		mObject = aModule;
+		mAttrib = VAR_ATTRIB_HAS_ASSIGNMENT | VAR_ATTRIB_IS_OBJECT; // Reset.
+		if (aSelfInitRunsModule)
+			mAttrib |= VAR_ATTRIB_UNINITIALIZED;
 		aModule->AddRef();
 	}
 }
