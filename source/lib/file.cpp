@@ -225,6 +225,7 @@ bif_impl FResult FileRead(StrArg aFilespec, optl<StrArg> aOptions, ResultToken &
 	{
 		g->LastError = GetLastError();
 		CloseHandle(hfile);
+		aResultToken.SetValue(_T(""), 0);
 		return OK; // Indicate success (a zero-length file results in an empty string).
 	}
 
@@ -292,6 +293,8 @@ bif_impl FResult FileRead(StrArg aFilespec, optl<StrArg> aOptions, ResultToken &
 				#error FileRead non-ACP-ANSI to ANSI string not fully implemented.
 #endif
 				{
+					if (!length) // The file contains only a BOM.
+						aResultToken.SetValue(_T(""), 0);
 					int wlen = MultiByteToWideChar(codepage, 0, text, length, NULL, 0);
 					if (wlen > 0)
 					{
