@@ -2270,7 +2270,7 @@ HBITMAP LoadPicture(LPCTSTR aFilespec, int aWidth, int aHeight, int &aImageType,
 
 	// Caller should ensure that aUseGDIPlusIfAvailable==false when aIconNumber > 0, since it makes no sense otherwise.
 	HINSTANCE hinstGDI = NULL;
-	if (aUseGDIPlusIfAvailable && !(hinstGDI = LoadLibrary(_T("gdiplus")))) // Relies on short-circuit boolean order for performance.
+	if (aUseGDIPlusIfAvailable && !hbitmap && !(hinstGDI = LoadLibrary(_T("gdiplus")))) // Relies on short-circuit boolean order for performance.
 		aUseGDIPlusIfAvailable = false; // Override any original "true" value as a signal for the section below.
 
 	if (!hbitmap && aImageType > -1 && !aUseGDIPlusIfAvailable)
