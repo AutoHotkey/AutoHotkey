@@ -1653,7 +1653,7 @@ HWND WindowSearch::IsMatch(bool aInvert)
 			DWORD style = GetWindowLong(mCandidateParent, GWL_STYLE);
 			// Controls specified by ahk_id are always detected (there shouldn't be any other way for
 			// mCriterionHwnd to be a control HWND).
-			if ((style & WS_CHILD) ? true : (style & WS_VISIBLE) && !IsWindowCloaked(mCriterionHwnd))
+			if ((style & WS_CHILD) ? true : (style & WS_VISIBLE) && !IsWindowCloaked(mCandidateParent))
 				mCandidateInfo |= CANDIDATE_DETECTED;
 			mCandidateInfo |= CANDIDATE_VISIBILITY;
 		}
