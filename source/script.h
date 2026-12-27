@@ -1930,17 +1930,19 @@ struct MsgMonitorInstance
 	int index;
 	int count;
 	bool deleted;
+	bool orphan; // The list has been disposed of and may have been deleted.
 
 	MsgMonitorInstance(MsgMonitorList &aList)
 		: list(aList), previous(aList.mTop), index(0), count(aList.mCount)
-		, deleted(false)
+		, deleted(false), orphan(false)
 	{
 		aList.mTop = this;
 	}
 
 	~MsgMonitorInstance()
 	{
-		list.mTop = previous;
+		if (!orphan)
+			list.mTop = previous;
 	}
 
 	void Delete(int mon_index)

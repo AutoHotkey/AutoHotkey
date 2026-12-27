@@ -2899,8 +2899,13 @@ void MsgMonitorList::Dispose()
 	mMonitor = nullptr;
 	mCountMax = 0;
 	// Dispose all iterator instances to ensure Call() does not continue iterating:
+	// The list may be deleted while one of its functions is still running, e.g. if a button's Click function destroys the Gui.
 	for (MsgMonitorInstance *inst = mTop; inst; inst = inst->previous)
+	{
 		inst->Dispose();
+		inst->orphan = true;
+	}
+	mTop = nullptr;
 }
 
 
