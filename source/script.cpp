@@ -5735,7 +5735,8 @@ ResultType Script::ParseFatArrow(DerefList &aDeref, LPTSTR aPrmStart, LPTSTR aPr
 
 	if (!AddLine(ACT_BLOCK_BEGIN))
 		return FAIL;
-	auto block_begin = mLastLine;
+	// Not mLastLine, which can be a parameter's default initializer (see AddLine).
+	auto block_begin = mOpenBlock;
 
 	for (; aExprEnd > aExpr && IS_SPACE_OR_TAB(aExprEnd[-1]); --aExprEnd);
 	orig_end = *aExprEnd;
