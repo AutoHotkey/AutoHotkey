@@ -535,9 +535,12 @@ LONG RegRemoveSubkeys(HKEY hRegKey)
 
 	for (;;) 
 	{ // infinite loop 
-		dwNameSize = _countof(Name)-1;
-		if (RegEnumKeyEx(hRegKey, 0, Name, &dwNameSize, NULL, NULL, NULL, &ftLastWrite) == ERROR_NO_MORE_ITEMS)
+		dwNameSize = _countof(Name); // Including the terminator, since a name can have 255 characters.
+		result = RegEnumKeyEx(hRegKey, 0, Name, &dwNameSize, NULL, NULL, NULL, &ftLastWrite);
+		if (result == ERROR_NO_MORE_ITEMS)
 			return ERROR_SUCCESS;
+		if (result != ERROR_SUCCESS)
+			break;
 		result = RegOpenKeyEx(hRegKey, Name, 0, KEY_READ | g->RegView, &hSubKey);
 		if (result != ERROR_SUCCESS)
 			break;
