@@ -973,14 +973,14 @@ ResultType Script::SetTrayIcon(LPCTSTR aIconFile, int aIconNumber, ToggleValueTy
 	mCustomIconSmall = new_icon_small;
 	mCustomIconNumber = aIconNumber;
 	
-	TCHAR full_path[MAX_PATH], *filename_marker;
+	TCHAR full_path[MAX_PATH];
 	// If the icon was loaded from a DLL, relative->absolute conversion below may produce the
 	// wrong result (i.e. in the typical case where the DLL is not in the working directory).
 	// So in that case, get the path of the module which contained the icon (if available).
 	// Get the full path in case it's a relative path.  This is documented and it's done in case
 	// the script ever changes its working directory:
 	if (   icon_module && GetModuleFileName(icon_module, full_path, _countof(full_path))
-		|| GetFullPathName(aIconFile, _countof(full_path) - 1, full_path, &filename_marker)   )
+		|| GetFullPath(aIconFile, full_path, _countof(full_path))   )
 		aIconFile = full_path;
 	free(mCustomIconFile);
 	mCustomIconFile = _tcsdup(aIconFile); // Failure isn't checked due to rarity and for simplicity; it'll be reported as empty in that case.
@@ -1630,14 +1630,13 @@ ResultType Script::OpenIncludedFile(TextStream *&ts, LPCTSTR aFileSpec, bool aAl
 	{
 		// Get the full path in case aFileSpec has a relative path.  This is done so that duplicates
 		// can be reliably detected (we only want to avoid including a given file more than once):
-		LPTSTR filename_marker;
 		if (*aFileSpec == '*')
 		{
 			tcslcpy(full_path, aFileSpec, _countof(full_path));
 			CharUpper(full_path); // Resource names must be upper-case.
 		}
-		else
-			GetFullPathName(aFileSpec, _countof(full_path), full_path, &filename_marker);
+		else if (!GetFullPath(aFileSpec, full_path, _countof(full_path)))
+			tcslcpy(full_path, aFileSpec, _countof(full_path));
 		// Check if this file was already included.  If so, it's not an error because we want
 		// to support automatic "include once" behavior.  So just ignore repeats:
 		if (!aAllowDuplicateInclude)

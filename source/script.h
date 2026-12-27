@@ -1250,8 +1250,7 @@ public:
 	static void Util_ExpandFilenameWildcard(LPCTSTR szSource, LPCTSTR szDest, LPTSTR szExpandedDest);
 	static void Util_ExpandFilenameWildcardPart(LPCTSTR szSource, LPCTSTR szDest, LPTSTR szExpandedDest);
 	static bool Util_IsDir(LPCTSTR szPath);
-	static void Util_GetFullPathName(LPCTSTR szIn, LPTSTR szOut);
-	static void Util_GetFullPathName(LPCTSTR szIn, LPTSTR szOut, DWORD aBufSize);
+	static bool Util_GetFullPathName(LPCTSTR szIn, LPTSTR szOut, DWORD aBufSize = _MAX_PATH);
 };
 
 

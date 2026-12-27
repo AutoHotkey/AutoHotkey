@@ -1276,8 +1276,10 @@ bif_impl FResult FileCreateShortcut(StrArg aTargetFile, StrArg aShortcutFile, op
 #endif
 			// MSDN says to pass "The absolute path of the file".  Windows 10 requires it.
 			WCHAR full_path[MAX_PATH];
-			GetFullPathNameW(wsz, _countof(full_path), full_path, NULL);
-			hr = ppf->Save(full_path, TRUE);
+			if (GetFullPath(wsz, full_path, _countof(full_path)))
+				hr = ppf->Save(full_path, TRUE);
+			else
+				hr = HRESULT_FROM_WIN32(GetLastError());
 			ppf->Release();
 		}
 		psl->Release();
@@ -1298,7 +1300,8 @@ bif_impl FResult FileRecycle(StrArg aFilePattern)
 	TCHAR szFileTemp[_MAX_PATH+2];
 
 	// au3: Get the fullpathname - required for UNDO to work
-	Line::Util_GetFullPathName(aFilePattern, szFileTemp);
+	if (!Line::Util_GetFullPathName(aFilePattern, szFileTemp)) // Otherwise it could recycle something else.
+		return FR_E_FAILED;
 
 	// au3: We must also make it a double nulled string *sigh*
 	szFileTemp[_tcslen(szFileTemp)+1] = '\0';
@@ -1376,10 +1379,10 @@ bool Line::Util_CopyDir(LPCTSTR szInputSource, LPCTSTR szInputDest, int Overwrit
 	bool bOverwrite = OverwriteMode == 1 || OverwriteMode == 2; // Strict validation for safety.
 
 	// Get the fullpathnames and strip trailing \s
-	TCHAR szSource[_MAX_PATH+2];
+	TCHAR szSource[_MAX_PATH+6]; // Leave room for "\*.*" and two terminators.
 	TCHAR szDest[_MAX_PATH+2];
-	Util_GetFullPathName(szInputSource, szSource);
-	Util_GetFullPathName(szInputDest, szDest);
+	if (!Util_GetFullPathName(szInputSource, szSource) || !Util_GetFullPathName(szInputDest, szDest))
+		return false;
 
 	// Permit !IsDir when copying to support extracting zip files.  Other checks prevent
 	// going in the other direction, which isn't supported by SHFileOperation anyway.
@@ -1490,7 +1493,8 @@ bool Line::Util_RemoveDir(LPCTSTR szInputSource, bool bRecurse)
 	}
 
 	// Get the fullpathnames and strip trailing \s
-	Util_GetFullPathName(szInputSource, szSource);
+	if (!Util_GetFullPathName(szInputSource, szSource))
+		return false;
 
 	// Ensure source is a directory
 	if (Util_IsDir(szSource) == false)
@@ -1528,8 +1532,13 @@ int Line::Util_CopyFile(LPCTSTR szInputSource, LPCTSTR szInputDest, bool bOverwr
 
 	// Get local version of our source/dest with full path names, strip trailing \s
 	// and normalize the path separator (replace / with \).
-	Util_GetFullPathName(szInputSource, szSource, _countof(szSource));
-	Util_GetFullPathName(szInputDest, szDest, _countof(szDest));
+	// Leave room for "\*.*" and in szDest for the expanded name.
+	if (   !Util_GetFullPathName(szInputSource, szSource, _countof(szSource) - 4)
+		|| !Util_GetFullPathName(szInputDest, szDest, _countof(szDest) - 2 * MAX_PATH)   )
+	{
+		aLastError = GetLastError();
+		return 1;
+	}
 
 	// If the source or dest is a directory then add *.* to the end
 	if (Util_IsDir(szSource))
@@ -1733,22 +1742,14 @@ bool Line::Util_IsDir(LPCTSTR szPath) // Returns true if the path is a directory
 
 
 
-void Line::Util_GetFullPathName(LPCTSTR szIn, LPTSTR szOut)
-// Returns the full pathname and strips any trailing \s.  Assumes output is _MAX_PATH in size.
+bool Line::Util_GetFullPathName(LPCTSTR szIn, LPTSTR szOut, DWORD aBufSize)
+// Returns the full pathname and strips any trailing \s.  Returns false if it fails (see GetFullPath).
 {
 	ASSERT(*szIn && szOut);
-	LPTSTR szFilePart;
-	GetFullPathName(szIn, _MAX_PATH, szOut, &szFilePart);
+	if (!GetFullPath(szIn, szOut, aBufSize))
+		return false;
 	strip_trailing_backslash(szOut);
-}
-
-
-
-void Line::Util_GetFullPathName(LPCTSTR szIn, LPTSTR szOut, DWORD aBufSize)
-{
-	ASSERT(*szIn && szOut);
-	GetFullPathName(szIn, aBufSize, szOut, NULL);
-	strip_trailing_backslash(szOut);
+	return true;
 }
 
 

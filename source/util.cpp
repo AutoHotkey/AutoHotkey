@@ -2012,6 +2012,24 @@ BOOL IsOS64Bit()
 
 
 
+// GetFullPathName() leaves the buffer uninitialized if it fails (e.g. for a path of only spaces) or if the full
+// path doesn't fit.  This sets it to "" and returns false in both cases, with the reason in GetLastError().
+bool GetFullPath(LPCTSTR aPath, LPTSTR aBuf, DWORD aBufSize)
+{
+	SetLastError(0);
+	DWORD length = GetFullPathName(aPath, aBufSize, aBuf, NULL);
+	if (length && length < aBufSize)
+		return true;
+	*aBuf = '\0';
+	if (length)
+		SetLastError(ERROR_FILENAME_EXCED_RANGE);
+	else if (!GetLastError())
+		SetLastError(ERROR_INVALID_NAME);
+	return false;
+}
+
+
+
 LPVOID AllocInterProcMem(HANDLE &aHandle, DWORD aSize, HWND aHwnd, DWORD aExtraAccess)
 // aHandle is an output parameter that receives the process handle.
 // Returns NULL on failure (in which case caller should ignore the value of aHandle).

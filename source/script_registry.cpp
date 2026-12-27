@@ -34,17 +34,24 @@
 bif_impl FResult IniRead(StrArg aFilespec, optl<StrArg> aSection, optl<StrArg> aKey, optl<StrArg> aDefault, StrRet &aRetVal)
 {
 	TCHAR	szFileTemp[T_MAX_PATH];
-	TCHAR	*szFilePart, *cp;
+	TCHAR	*cp;
 	TCHAR	szBuffer[65535];					// Max ini file size is 65535 under 95
 	*szBuffer = '\0';
 	TCHAR	szEmpty[] = _T("");
 
+	if (aKey.has_value() && !aSection.has_value()) // But an explicit "" acceptable (see below).
+		return FR_E_ARG(1);
 	// Get the fullpathname (ini functions need a full path):
-	GetFullPathName(aFilespec, _countof(szFileTemp), szFileTemp, &szFilePart);
+	if (!GetFullPath(aFilespec, szFileTemp, _countof(szFileTemp)))
+	{
+		g->LastError = GetLastError();
+		if (!aDefault.has_value())
+			return FR_E_WIN32(g->LastError);
+		aRetVal.SetTemp(aDefault.value());
+		return OK;
+	}
 	if (aKey.has_value()) // But let it be "", which would correspond to an entry such as "=value".
 	{
-		if (!aSection.has_value()) // But an explicit "" acceptable (see below).
-			return FR_E_ARG(1);
 		// An access violation can occur if the following conditions are met:
 		//	1) aFilespec specifies a Unicode file.
 		//	2) aSection is a read-only string, either empty or containing only spaces.
@@ -130,10 +137,10 @@ static BOOL IniEncodingFix(LPCWSTR aFilespec, LPCWSTR aSection)
 bif_impl FResult IniWrite(StrArg aValue, StrArg aFilespec, StrArg aSection, optl<StrArg> aKey)
 {
 	TCHAR	szFileTemp[T_MAX_PATH];
-	TCHAR	*szFilePart;
 	BOOL	result;
 	// Get the fullpathname (INI functions need a full path) 
-	GetFullPathName(aFilespec, _countof(szFileTemp), szFileTemp, &szFilePart);
+	if (!GetFullPath(aFilespec, szFileTemp, _countof(szFileTemp)))
+		return FR_E_WIN32;
 #ifdef UNICODE
 	// WritePrivateProfileStringW() always creates INIs using the system codepage.
 	// IniEncodingFix() checks if the file exists and if it doesn't then it creates
@@ -172,9 +179,12 @@ bif_impl FResult IniDelete(StrArg aFilespec, StrArg aSection, optl<StrArg> aKey)
 // Note that aKey can be NULL, in which case the entire section will be deleted.
 {
 	TCHAR	szFileTemp[T_MAX_PATH];
-	TCHAR	*szFilePart;
 	// Get the fullpathname (ini functions need a full path) 
-	GetFullPathName(aFilespec, _countof(szFileTemp), szFileTemp, &szFilePart);
+	if (!GetFullPath(aFilespec, szFileTemp, _countof(szFileTemp)))
+	{
+		g->LastError = GetLastError();
+		return FR_E_WIN32(g->LastError);
+	}
 	BOOL result = WritePrivateProfileString(aSection, aKey.value_or_null(), NULL, szFileTemp);  // Returns zero on failure.
 	g->LastError = GetLastError();
 	WritePrivateProfileString(NULL, NULL, NULL, szFileTemp);	// Flush
