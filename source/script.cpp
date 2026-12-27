@@ -1332,7 +1332,14 @@ void ReleaseVarObjects(VarList &aVars)
 	{
 		Var &var = *aVars.mItem[v];
 		if (var.IsObject() && var.Type() == VAR_NORMAL)
-			var.ReleaseObject(); // ReleaseObject() vs Free() for performance (though probably not important at this point).
+		{
+			// If a reference to var was taken with &var, var is an alias for the VarRef which it contains.
+			// In that case, release the VarRef's value but not the VarRef itself, since var would still
+			// refer to it and might be used by an object's __Delete meta-function.
+			Var &target = *var.ResolveAlias();
+			if (target.IsObject())
+				target.ReleaseObject(); // ReleaseObject() vs Free() for performance (though probably not important at this point).
+		}
 		// Otherwise, maybe best not to free it in case an object's __Delete meta-function uses it?
 	}
 }
