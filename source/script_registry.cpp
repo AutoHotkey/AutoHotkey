@@ -689,7 +689,7 @@ BIF_DECL(BIF_Reg)
 			if (action != FID_RegDeleteKey)
 			{
 				value_name = reg_item.name; // Set default.
-				if (value_type == REG_NONE)
+				if (value_type == REG_NONE && action == FID_RegWrite) // RegCreateKey must not write a value.
 					value_type = reg_item.type;
 			}
 		}
@@ -706,7 +706,11 @@ BIF_DECL(BIF_Reg)
 	if (!ParamIndexIsOmitted(1)) // Implies this isn't RegDeleteKey.
 	{
 		if (ParamIndexToObject(1))
+		{
+			if (close_root)
+				RegCloseKey(root_key);
 			return (void)aResultToken.ParamError(action == FID_RegWrite ? 3 : 1, aParam[1], _T("String"));
+		}
 		value_name = ParamIndexToString(1, _f_number_buf);
 	}
 
