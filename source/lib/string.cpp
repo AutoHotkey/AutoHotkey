@@ -1492,6 +1492,7 @@ BIF_DECL(BIF_Format)
 				continue;
 
 			custom_format = 0; // Set default.
+			bool too_large = false;
 
 			// Optional format specifier.
 			if (*cp == ':')
@@ -1499,8 +1500,17 @@ BIF_DECL(BIF_Format)
 				cp_spec = ++cp;
 				// Skip valid format specifier options.
 				for (cp = cp_spec; *cp && _tcschr(_T("-+0 #"), *cp); ++cp); // flags
+				// _sctprintf fails if one of these numbers is too large.  With the precision of an integer
+				// it even crashes, if there isn't enough memory for 4 bytes per digit.  1000000 is an arbitrary limit
+				// for that case.  A result which is too long for any other reason is detected after calling _sctprintf.
+				too_large = _tcstoui64(cp, NULL, 10) > INT_MAX - 1024;
 				for ( ; *cp >= '0' && *cp <= '9'; ++cp); // width
-				if (*cp == '.') do ++cp; while (*cp >= '0' && *cp <= '9'); // .precision
+				if (*cp == '.')
+				{
+					auto precision = _tcstoui64(cp + 1, NULL, 10);
+					do ++cp; while (*cp >= '0' && *cp <= '9'); // .precision
+					too_large |= precision > (*cp && _tcschr(_T("diouxX"), *cp) ? 1000000 : INT_MAX);
+				}
 				spec_len = int(cp - cp_spec);
 				// For now, size specifiers (h | l | ll | w | I | I32 | I64) are not supported.
 				if (!*cp) // Specifier runs to the end of the string: no closing brace, and the
@@ -1587,7 +1597,12 @@ BIF_DECL(BIF_Format)
 				target += len;
 			}
 			else
-				size += _sctprintf(spec, value.value_int64);
+			{
+				int len = too_large ? -1 : _sctprintf(spec, value.value_int64);
+				if (len < 0 || size < 0 || len >= INT_MAX - size) // The result is too long.
+					_f_throw_param(0);
+				size += len;
+			}
 		}
 		if (target)
 		{
@@ -1596,6 +1611,8 @@ BIF_DECL(BIF_Format)
 			return;
 		}
 		// Finished first pass (calculating required size).
+		if (size < 0 || size == INT_MAX) // Literal text can make it too large as well.
+			_f_throw_param(0);
 		if (!TokenSetResult(aResultToken, NULL, size))
 			return;
 		aResultToken.symbol = SYM_STRING;
