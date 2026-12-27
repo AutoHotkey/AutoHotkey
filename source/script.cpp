@@ -10641,6 +10641,15 @@ ResultType Line::ExecUntil(ExecUntilMode aMode, ResultToken *aResultToken, Line 
 		case ACT_STATIC:
 			if (result != OK)
 				return result;
+			// This line was already executed and removed, but can still be reached: by goto a label above it,
+			// by break out of nested loops above it, or if the function called itself before it got here.
+			if (!line->mArg->is_expression)
+			{
+				if (aMode == ONLY_ONE_LINE)
+					return result;
+				line = line->mNextLine;
+				continue;
+			}
 			// If this is the function's first line, must update mJumpToLine so that it will skip this one.
 			if (g.CurrentFunc && g.CurrentFunc->mJumpToLine == line)
 				g.CurrentFunc->mJumpToLine = line->mNextLine;
@@ -10651,6 +10660,7 @@ ResultType Line::ExecUntil(ExecUntilMode aMode, ResultToken *aResultToken, Line 
 			// Remove this line from the main list, so that it won't be executed again during normal flow.
 			line->mPrevLine->mNextLine = line->mNextLine;
 			line->mNextLine->mPrevLine = line->mPrevLine;
+			line->mArg->is_expression = false; // Prevent it from being evaluated again (see above).
 			if (aMode == ONLY_ONE_LINE)
 				return result;
 			line = line->mNextLine;
