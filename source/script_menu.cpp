@@ -325,29 +325,9 @@ UserMenu *Script::AddMenu(UserMenu *aMenu)
 
 
 
-ResultType Script::ScriptDeleteMenu(UserMenu *aMenu)
-// Deletes a UserMenu object and all the UserMenuItem objects that belong to it.
-// Any UserMenuItem object that has a submenu attached to it does not result in
-// that submenu being deleted, even if no other menus are using that submenu
-// (i.e. the user must delete all menus individually).  Any menus which have
-// aMenu as one of their submenus will have that menu item deleted from their
-// menus to avoid any chance of problems due to non-existent or NULL submenus.
+ResultType Script::RemoveMenu(UserMenu *aMenu)
+// Removes a UserMenu object from the script's list of menus.
 {
-	// Delete any other menu's menu item that has aMenu as its attached submenu:
-	// This is not done because reference counting ensures that submenus are not
-	// deleted before the parent menu, except when the script is exiting.
-	//UserMenuItem *mi, *mi_prev, *mi_to_delete;
-	//for (UserMenu *m = mFirstMenu; m; m = m->mNextMenu)
-	//	if (m != aMenu) // Don't bother with this menu even if it's submenu of itself, since it will be destroyed anyway.
-	//		for (mi = m->mFirstMenuItem, mi_prev = NULL; mi;)
-	//		{
-	//			mi_to_delete = mi;
-	//			mi = mi->mNextMenuItem;
-	//			if (mi_to_delete->mSubmenu == aMenu)
-	//				m->DeleteItem(mi_to_delete, mi_prev);
-	//			else
-	//				mi_prev = mi_to_delete;
-	//		}
 	// Remove aMenu from the linked list.
 	UserMenu *aMenu_prev;
 	if (aMenu == mFirstMenu) // Checked first since it's always true when called by ~Script().
@@ -365,27 +345,36 @@ ResultType Script::ScriptDeleteMenu(UserMenu *aMenu)
 	if (aMenu == mLastMenu)
 		mLastMenu = aMenu_prev; // Can be NULL if the list will now be empty.
 	--mMenuCount;
-	// Do this last when its contents are no longer needed.  It will delete all
-	// the items in the menu and destroy the OS menu itself:
-	aMenu->Dispose();
 	return OK;
 }
 
 
 
 void UserMenu::Dispose()
+// Delete all items and Win32 resources associated with the menu, invalidating the UserMenu.
 {
+	// Guard against reentry via Release() when Dispose() is called during program exit.
+	// Do not use mMenu for this, because it can be NULL if the menu is still valid but
+	// hasn't been shown or attached to a GUI.
+	if (mMenuType == MENU_TYPE_NONE)
+		return;
+	mMenuType = MENU_TYPE_NONE;
+	// The check above ensures we only need to search the script's menu list once for each
+	// menu being deleted, and the list only contains menus which haven't been disposed.
+	g_script.RemoveMenu(this);
 	DestroyHandle();
+	++mRefCount; // Necessary when an item's callback holds the only reference to the menu.
 	DeleteAllItems();
 	if (mBrush) // Free the brush used for the menu's background color.
 		DeleteObject(mBrush);
+	Release(); // This might delete the object.
 }
 
 
 
 UserMenu::~UserMenu()
 {
-	g_script.ScriptDeleteMenu(this);
+	Dispose();
 }
 
 
@@ -1130,15 +1119,8 @@ void UserMenu::DestroyHandle()
 // being deleted, that implies that its reference count is zero, meaning it isn't in use as
 // a submenu or menu bar.
 {
-	if (!mMenu)  // For performance.
+	if (!mMenu)
 		return;
-	// Testing on Windows 10 shows that DestroyMenu() is able to destroy a menu even while it is
-	// being displayed, causing only temporary cosmetic issues.  Previous testing with menu bars
-	// showed similar results.  There wouldn't be much point in checking the following because the
-	// script is in an uninterruptible state while the menu is displayed, which in addition to
-	// pausing the current thread (which happens anyway), no new threads can be launched:
-	//if (g_MenuIsVisible)
-	//	return FAIL;
 
 	// MSDN: "DestroyMenu is recursive, that is, it will destroy the menu and all its submenus."
 	// Therefore remove all submenus before destroying the menu, in case the script is using them.

@@ -3022,7 +3022,7 @@ public:
 	UINT GetFreeMenuItemID();
 	UserMenu *FindMenu(HMENU aMenuHandle);
 	UserMenu *AddMenu(UserMenu *aMenu);
-	ResultType ScriptDeleteMenu(UserMenu *aMenu);
+	ResultType RemoveMenu(UserMenu *aMenu);
 	UserMenuItem *FindMenuItemByID(UINT aID)
 	{
 		for (UserMenu *m = mFirstMenu; m; m = m->mNextMenu)

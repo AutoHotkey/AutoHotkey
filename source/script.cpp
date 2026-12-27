@@ -448,11 +448,12 @@ void Script::DestroyWindows()
 		DestroyIcon(mCustomIconSmall); // Should always be non-NULL if mCustomIcon is non-NULL.
 	}
 
-	// Since they're not associated with a window, we must free the resources for all popup menus.
-	// Update: Even if a menu is being used as a GUI window's menu bar, see note above for why menu
-	// destruction is done AFTER the GUI windows are destroyed:
-	for (UserMenu *m = mFirstMenu; m; m = m->mNextMenu)
-		m->Dispose();
+	// Free the resources for all popup menus.
+	// Deleting a menu's items can cause the menu itself to be deleted if an item callback holds a
+	// circular reference to the menu.  Rather than specifically accounting for that, each menu is
+	// unconditionally removed from the list during disposal, so we only look at mFirstMenu.
+	while (mFirstMenu)
+		mFirstMenu->Dispose();
 
 	// Since tooltip windows are unowned, they should be destroyed to avoid resource leak:
 	for (i = 0; i < MAX_TOOLTIPS; ++i)
