@@ -1670,9 +1670,9 @@ void Line::Util_ExpandFilenameWildcard(LPCTSTR szSource, LPCTSTR szDest, LPTSTR 
 
 	// Source and Dest ext will either be ".nnnn" or "" or ".*", remove the period
 	if (szSrcExt[0] == '.')
-		_tcscpy(szSrcExt, &szSrcExt[1]);
+		tmemmove(szSrcExt, &szSrcExt[1], _tcslen(szSrcExt)); // Not _tcscpy, since they overlap.
 	if (szDestExt[0] == '.')
-		_tcscpy(szDestExt, &szDestExt[1]);
+		tmemmove(szDestExt, &szDestExt[1], _tcslen(szDestExt));
 
 	// Replace first * in the destfile with the srcfile, remove any other *
 	Util_ExpandFilenameWildcardPart(szSrcFile, szDestFile, szExpandedDest);
