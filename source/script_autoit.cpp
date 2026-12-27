@@ -729,7 +729,7 @@ static FResult ControlGetItems(Array *items, DWORD_PTR item_count, HWND control_
 	for (u = 0; u < item_count; ++u)
 	{
 		if (!SendMessageTimeout(control_window, y_msg, (WPARAM)u, (LPARAM)dyn_buf, SMTO_ABORTIFHUNG, 5000, &item_length)
-			|| item_length > length) // Guard against bogus return values. Also covers item_length == CB_ERR due to unsigned type.
+			|| item_length >= length) // Not >, since length includes the terminator.  Guard against bogus return values. Also covers item_length == CB_ERR due to unsigned type.
 			break;
 		dyn_buf[item_length] = '\0'; // Play it safe.
 		if (!items->Append(dyn_buf))
