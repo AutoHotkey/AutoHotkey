@@ -172,7 +172,8 @@ BIF_DECL(BIF_MinMax)
 	bool ib_empty = TRUE, db_empty = TRUE;
 	for (int i = 0; i < aParamCount; ++i)
 	{
-		ParamIndexToNumber(i, param);
+		if (!ParamIndexToNumber(i, param)) // It leaves param.symbol unchanged if the parameter is an object which isn't in a variable.
+			_f_throw_param(i, _T("Number"));
 		switch (param.symbol)
 		{
 			case SYM_INTEGER: // Compare only integers.
