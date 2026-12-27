@@ -906,7 +906,11 @@ has_valid_return_type:
 			int &size = this_dyna_param.struct_size;
 #ifdef _WIN64
 			if (size == 8 || size == 4 || size == 2 || size == 1)
-				this_dyna_param.value_int64 = *(__int64*)this_dyna_param.ptr;
+			{
+				__int64 by_value = 0;
+				memcpy(&by_value, this_dyna_param.ptr, size); // Don't read past the end of the struct.
+				this_dyna_param.value_int64 = by_value;
+			}
 #else
 			if (size != -1)
 			{
