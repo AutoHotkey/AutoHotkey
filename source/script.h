@@ -1951,7 +1951,8 @@ struct MsgMonitorInstance
 				deleted = true; // Callers who care about this will reset it after each iteration.
 			index--; // So index+1 is the next item.
 		}
-		count--;
+		if (mon_index < count) // Otherwise it was added after the iteration began and isn't counted.
+			count--;
 	}
 	
 	void Dispose()
