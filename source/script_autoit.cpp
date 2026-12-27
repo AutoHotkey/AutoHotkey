@@ -1083,6 +1083,7 @@ bif_impl FResult DirSelect(optl<StrArg> aRootDir, optl<int> aOptions, optl<StrAr
 	else
 		bi.lpfn = NULL;  // It will ignore the value of bi.lParam when lpfn is NULL.
 
+	bi.pidlRoot = NULL; // Default: use "My Computer" as the root dir.  Overridden below if a root dir was specified.
 	if (*root_dir)
 	{
 		IShellFolder *pDF;
@@ -1102,8 +1103,6 @@ bif_impl FResult DirSelect(optl<StrArg> aRootDir, optl<int> aOptions, optl<StrAr
 			bi.pidlRoot = pIdl;
 		}
 	}
-	else // No root directory.
-		bi.pidlRoot = NULL;  // Make it use "My Computer" as the root dir.
 
 	int iImage = 0;
 	bi.iImage = iImage;
@@ -1137,12 +1136,15 @@ bif_impl FResult DirSelect(optl<StrArg> aRootDir, optl<int> aOptions, optl<StrAr
 	--g_nFolderDialogs;
 
 	DIALOG_END
+	if (bi.pidlRoot)
+		pMalloc->Free((LPVOID)bi.pidlRoot);
 	if (!lpItemIDList)
 	{
 		// Due to rarity and because there doesn't seem to be any way to detect it,
 		// no exception is thrown when the function fails.  Instead, we just assume
 		// that the user pressed CANCEL (which should not be treated as an error):
 		aRetVal.SetEmpty();
+		pMalloc->Release();
 		return OK;
 	}
 
