@@ -545,6 +545,8 @@ bool MdFunc::Call(ResultToken &aResultToken, ExprTokenType *aParam[], int aParam
 		aResultToken.Free();
 		aResultToken.mem_to_free = nullptr; // Because Free() doesn't clear it.
 		aResultToken.Unset();
+		if (!result && !aResultToken.Exited()) // Assigning an output var failed, which isn't indicated by aResultToken.
+			aResultToken.SetExitResult(FAIL);
 	}
 
 end:
