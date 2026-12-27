@@ -2436,6 +2436,8 @@ void GuiControlType::Dispose()
 	//else do nothing, since this type has nothing more than a color stored in the union.
 	if (background_brush)
 		DeleteObject(background_brush);
+	// If Windows destroys the Gui, e.g. with its owner, the control still exists and receives more messages.
+	RemoveWindowSubclass(hwnd, ControlWindowProc, (UINT_PTR)this);
 	events.Dispose();
 	if (name)
 		free(name);
@@ -8411,8 +8413,13 @@ LRESULT CALLBACK GuiWindowProc(HWND hWnd, UINT iMsg, WPARAM wParam, LPARAM lPara
 
 	if (pgui->mEvents.IsMonitoring(iMsg, GUI_EVENTKIND_MESSAGE))
 	{
-		if (pgui->MsgMonitor(nullptr, iMsg, wParam, lParam, pmsg, (INT_PTR*)&msg_reply))
+		pgui->AddRef(); // The callback may destroy the Gui or release the last reference to it.
+		bool handled = pgui->MsgMonitor(nullptr, iMsg, wParam, lParam, pmsg, (INT_PTR*)&msg_reply);
+		pgui->Release();
+		if (handled)
 			return msg_reply;
+		if (GuiType::FindGui(hWnd) != pgui) // It was destroyed, so pgui may have been deleted.
+			return DefDlgProc(hWnd, iMsg, wParam, lParam);
 	}
 
 	switch (iMsg)
