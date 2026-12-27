@@ -1783,8 +1783,10 @@ flags can be a combination of:
  	AdjustTokenPrivileges(hToken, FALSE, &tkp, 0, (PTOKEN_PRIVILEGES)NULL, 0); 
  
 	// Cannot test the return value of AdjustTokenPrivileges.
- 	if (GetLastError() != ERROR_SUCCESS) 
-		return FR_E_WIN32;
+	DWORD error = GetLastError();
+	CloseHandle(hToken);
+	if (error != ERROR_SUCCESS)
+		return FR_E_WIN32(error);
 
 	// ExitWindows
 	if (ExitWindowsEx(nFlag, 0))
