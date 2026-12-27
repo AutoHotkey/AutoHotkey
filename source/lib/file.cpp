@@ -292,7 +292,14 @@ bif_impl FResult FileRead(StrArg aFilespec, optl<StrArg> aOptions, ResultToken &
 				#error FileRead non-ACP-ANSI to ANSI string not fully implemented.
 #endif
 				{
+					if (length > INT_MAX) // MultiByteToWideChar takes an int.
+					{
+						free(output_buf);
+						return FR_E_OUTOFMEM; // As for files larger than 4 GB above.
+					}
 					int wlen = MultiByteToWideChar(codepage, 0, text, length, NULL, 0);
+					if (!wlen && length) // The conversion failed (if length == 0, the file contains only a BOM).
+						result = FALSE;
 					if (wlen > 0)
 					{
 						if (!TokenSetResult(aResultToken, NULL, wlen))
