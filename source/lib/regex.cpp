@@ -854,6 +854,8 @@ FResult RegExSearch::Replace(ExprTokenType *aReplacement, int *aOutCount, optl<i
 				 // (in addition, returning the original might help the caller make other optimizations).
 			{
 				aRetVal.marker = haystack;
+				if (haystack == haystack_buf) // The text of a number is in a local buffer of our caller.
+					aRetVal.marker = tmemcpy(aRetVal.buf, haystack, haystack_length + 1);
 				aRetVal.marker_length = haystack_length;
 				
 				// There's no need to do the following because it should already be that way when replacement_count==0.
