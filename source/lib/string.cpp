@@ -836,13 +836,19 @@ BIF_DECL(BIF_Sort)
 	// Set defaults in case of early goto:
 	LPTSTR mem_to_free = NULL;
 	LPTSTR *item = NULL; // The index/pointer list used for the sort.
-	IObject *sort_func_orig = g_SortFunc; // Because UDFs can be interrupted by other threads -- and because UDFs can themselves call Sort with some other UDF (unlikely to be sure) -- backup & restore original g_SortFunc so that the "collapsing in reverse order" behavior will automatically ensure proper operation.
-	ResultType sort_func_result_orig = g_SortFuncResult;
-	g_SortFunc = NULL; // Now that original has been saved above, reset to detect whether THIS sort uses a UDF.
-	g_SortFuncResult = OK;
-
+	// These may return, so must be done before changing any global variables.
 	_f_param_string(aContents, 0);
 	_f_param_string_opt(aOptions, 1);
+
+	IObject *sort_func_orig = g_SortFunc; // Because UDFs can be interrupted by other threads -- and because UDFs can themselves call Sort with some other UDF (unlikely to be sure) -- backup & restore original g_SortFunc so that the "collapsing in reverse order" behavior will automatically ensure proper operation.
+	ResultType sort_func_result_orig = g_SortFuncResult;
+	// The options are also needed after calling the UDF, to remove duplicates.
+	auto sort_case_sensitive_orig = g_SortCaseSensitive;
+	auto sort_numeric_orig = g_SortNumeric;
+	auto sort_reverse_orig = g_SortReverse;
+	auto sort_column_offset_orig = g_SortColumnOffset;
+	g_SortFunc = NULL; // Now that original has been saved above, reset to detect whether THIS sort uses a UDF.
+	g_SortFuncResult = OK;
 
 	// Resolve options.  First set defaults for options:
 	TCHAR delimiter = '\n';
@@ -1210,6 +1216,10 @@ end:
 		g_SortFunc->Release();
 	g_SortFunc = sort_func_orig;
 	g_SortFuncResult = sort_func_result_orig;
+	g_SortCaseSensitive = sort_case_sensitive_orig;
+	g_SortNumeric = sort_numeric_orig;
+	g_SortReverse = sort_reverse_orig;
+	g_SortColumnOffset = sort_column_offset_orig;
 }
 
 
