@@ -395,6 +395,8 @@ BIF_DECL(BIF_StrReplace)
 	}
 	else // StrReplace gave us back "source" unaltered because no replacements were needed.
 	{
+		if (dest == source_buf) // The text of a number is in this function's local buffer.
+			dest = tmemcpy(_f_retval_buf, source_buf, length + 1);
 		_f_set_retval_p(dest, length); 
 	}
 
@@ -1300,6 +1302,13 @@ BIF_DECL(BIF_SubStr) // Added in v1.0.46.
 	// Above has set extract_length to the exact number of characters that will actually be extracted.
 	LPTSTR result = haystack + starting_offset; // This is the result except for the possible need to truncate it below.
 
+	// The text of a number is in a local buffer, which is gone when this function returns.
+	if (haystack == haystack_buf)
+	{
+		tmemcpy(_f_retval_buf, result, extract_length);
+		_f_retval_buf[extract_length] = '\0';
+		_f_return_p(_f_retval_buf, extract_length);
+	}
 	// No need for any copying or termination, just send back part of haystack.
 	// Caller and Var::Assign() know that overlap is possible, so this seems safe.
 	_f_return_p(result, extract_length);
