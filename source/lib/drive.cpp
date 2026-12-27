@@ -26,8 +26,8 @@ static bool IsValidDriveLetter(LPCTSTR aDrive)
 {
 	return cisalpha(*aDrive)
 		&& (!aDrive[1] || (aDrive[1] == ':'
-			&& !aDrive[2] || (aDrive[2] == '\\'
-				&& !aDrive[3])));
+			&& (!aDrive[2] || (aDrive[2] == '\\'
+				&& !aDrive[3]))));
 }
 
 
@@ -39,7 +39,7 @@ static void DriveFixPath(LPCTSTR &aDrive, TCHAR (&aBuf)[n])
 	// but leave aDrive as-is if it's too long for the buffer, so that if long path
 	// support within the OS is improved in future, callers can utilize it.
 	auto path_length = _tcslen(aDrive);
-	if (path_length && path_length < _countof(aBuf) && aDrive[path_length - 1] != '\\')
+	if (path_length && path_length + 1 < _countof(aBuf) && aDrive[path_length - 1] != '\\')
 	{
 		tmemcpy(aBuf, aDrive, path_length);
 		aBuf[path_length++] = '\\';
