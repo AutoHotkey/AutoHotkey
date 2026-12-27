@@ -622,7 +622,7 @@ ResultType SplitPath(LPCTSTR aFileSpec, Var *output_var_name, Var *output_var_di
 			if (   !(drive_end = _tcschr(drive + 2, '\\'))   )
 				drive_end = drive + _tcslen(drive); // Set it to the position of the zero terminator instead.
 		}
-		else if (*(drive + 1) == ':') // It's an absolute path.
+		else if (*drive && drive[1] == ':') // It's an absolute path.  Check *drive, since aFileSpec may be empty.
 			// Assign letter and colon for consistency with server naming convention above.
 			// i.e. so that server name and drive can be used without having to worry about
 			// whether it needs a colon added or not.
