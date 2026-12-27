@@ -77,7 +77,15 @@ BIF_DECL(BIF_Round)
 		// (e.g. Round(3.50, 2, true) can be 3.5 rather than 3.50), but this seems less often desired due to
 		// column alignment and other goals where consistency is important.
 		LPTSTR buf = _f_retval_buf;
-		int len = _stprintf(buf, _T("%0.*f"), param2, value); // %f can handle doubles in MSVC++.
+		int len = _sntprintf(buf, _f_retval_buf_size, _T("%0.*f"), param2, value); // %f can handle doubles in MSVC++.
+		if (len < 0 || len >= _f_retval_buf_size) // Too long for the buffer, e.g. Round(1, 255).
+		{
+			len = _sctprintf(_T("%0.*f"), param2, value);
+			aResultToken.symbol = SYM_STRING;
+			if (TokenSetResult(aResultToken, nullptr, len))
+				_stprintf(aResultToken.marker, _T("%0.*f"), param2, value);
+			return;
+		}
 		_f_return_p(buf, len);
 	}
 	else
