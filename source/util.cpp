@@ -2012,6 +2012,24 @@ BOOL IsOS64Bit()
 
 
 
+// GetFullPathName() leaves the buffer uninitialized if it fails (e.g. for a path of only spaces) or if the full
+// path doesn't fit.  This sets it to "" and returns false in both cases, with the reason in GetLastError().
+bool GetFullPath(LPCTSTR aPath, LPTSTR aBuf, DWORD aBufSize)
+{
+	SetLastError(0);
+	DWORD length = GetFullPathName(aPath, aBufSize, aBuf, NULL);
+	if (length && length < aBufSize)
+		return true;
+	*aBuf = '\0';
+	if (length)
+		SetLastError(ERROR_FILENAME_EXCED_RANGE);
+	else if (!GetLastError())
+		SetLastError(ERROR_INVALID_NAME);
+	return false;
+}
+
+
+
 LPVOID AllocInterProcMem(HANDLE &aHandle, DWORD aSize, HWND aHwnd, DWORD aExtraAccess)
 // aHandle is an output parameter that receives the process handle.
 // Returns NULL on failure (in which case caller should ignore the value of aHandle).
@@ -2252,7 +2270,7 @@ HBITMAP LoadPicture(LPCTSTR aFilespec, int aWidth, int aHeight, int &aImageType,
 
 	// Caller should ensure that aUseGDIPlusIfAvailable==false when aIconNumber > 0, since it makes no sense otherwise.
 	HINSTANCE hinstGDI = NULL;
-	if (aUseGDIPlusIfAvailable && !(hinstGDI = LoadLibrary(_T("gdiplus")))) // Relies on short-circuit boolean order for performance.
+	if (aUseGDIPlusIfAvailable && !hbitmap && !(hinstGDI = LoadLibrary(_T("gdiplus")))) // Relies on short-circuit boolean order for performance.
 		aUseGDIPlusIfAvailable = false; // Override any original "true" value as a signal for the section below.
 
 	if (!hbitmap && aImageType > -1 && !aUseGDIPlusIfAvailable)

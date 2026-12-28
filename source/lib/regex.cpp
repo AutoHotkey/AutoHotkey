@@ -1162,6 +1162,8 @@ BIF_DECL(BIF_RegEx)
 	{
 		RegExReplace(aResultToken, aParam, aParamCount, re, extra, haystack, haystack_length
 			, starting_offset, offset, number_of_ints_in_offset);
+		if (aResultToken.symbol == SYM_STRING && aResultToken.marker == haystack_buf) // The text of a number is in this function's local buffer.
+			aResultToken.marker = tmemcpy(_f_retval_buf, haystack_buf, haystack_length + 1);
 		return;
 	}
 	// OTHERWISE, THIS IS RegExMatch() not RegExReplace().

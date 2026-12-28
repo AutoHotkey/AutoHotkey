@@ -173,10 +173,13 @@ int Debugger::PreExecLine(Line *aLine)
 	{
 		if (bp->temporary)
 		{
-			Line *line = aLine, *prev;
-			while ((prev = line->mPrevLine) && prev->mLineNumber == line->mLineNumber && prev->mFileIndex == line->mFileIndex)
-				line = prev;
-			SetBreakpointForLineGroup(line, nullptr);
+			// Find the main line of the group.  It can't be reached from aLine if that is in a fat arrow function.
+			for (Line *line = g_script.mFirstLine; line; line = line->mNextLine)
+				if (line->mBreakpoint == bp)
+				{
+					SetBreakpointForLineGroup(line, nullptr);
+					break;
+				}
 			delete bp;
 		}
 		return Break();

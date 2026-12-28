@@ -77,7 +77,15 @@ BIF_DECL(BIF_Round)
 		// (e.g. Round(3.50, 2, true) can be 3.5 rather than 3.50), but this seems less often desired due to
 		// column alignment and other goals where consistency is important.
 		LPTSTR buf = _f_retval_buf;
-		int len = _stprintf(buf, _T("%0.*f"), param2, value); // %f can handle doubles in MSVC++.
+		int len = _sntprintf(buf, _f_retval_buf_size, _T("%0.*f"), param2, value); // %f can handle doubles in MSVC++.
+		if (len < 0 || len >= _f_retval_buf_size) // Too long for the buffer, e.g. Round(1, 255).
+		{
+			len = _sctprintf(_T("%0.*f"), param2, value);
+			aResultToken.symbol = SYM_STRING;
+			if (TokenSetResult(aResultToken, nullptr, len))
+				_stprintf(aResultToken.marker, _T("%0.*f"), param2, value);
+			return;
+		}
 		_f_return_p(buf, len);
 	}
 	else
@@ -164,7 +172,8 @@ BIF_DECL(BIF_MinMax)
 	bool ib_empty = TRUE, db_empty = TRUE;
 	for (int i = 0; i < aParamCount; ++i)
 	{
-		ParamIndexToNumber(i, param);
+		if (!ParamIndexToNumber(i, param)) // It leaves param.symbol unchanged if the parameter is an object which isn't in a variable.
+			_f_throw_param(i, _T("Number"));
 		switch (param.symbol)
 		{
 			case SYM_INTEGER: // Compare only integers.

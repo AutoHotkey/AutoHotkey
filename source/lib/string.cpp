@@ -395,6 +395,8 @@ BIF_DECL(BIF_StrReplace)
 	}
 	else // StrReplace gave us back "source" unaltered because no replacements were needed.
 	{
+		if (dest == source_buf) // The text of a number is in this function's local buffer.
+			dest = tmemcpy(_f_retval_buf, source_buf, length + 1);
 		_f_set_retval_p(dest, length); 
 	}
 
@@ -620,7 +622,7 @@ ResultType SplitPath(LPCTSTR aFileSpec, Var *output_var_name, Var *output_var_di
 			if (   !(drive_end = _tcschr(drive + 2, '\\'))   )
 				drive_end = drive + _tcslen(drive); // Set it to the position of the zero terminator instead.
 		}
-		else if (*(drive + 1) == ':') // It's an absolute path.
+		else if (*drive && drive[1] == ':') // It's an absolute path.  Check *drive, since aFileSpec may be empty.
 			// Assign letter and colon for consistency with server naming convention above.
 			// i.e. so that server name and drive can be used without having to worry about
 			// whether it needs a colon added or not.
@@ -834,13 +836,19 @@ BIF_DECL(BIF_Sort)
 	// Set defaults in case of early goto:
 	LPTSTR mem_to_free = NULL;
 	LPTSTR *item = NULL; // The index/pointer list used for the sort.
-	IObject *sort_func_orig = g_SortFunc; // Because UDFs can be interrupted by other threads -- and because UDFs can themselves call Sort with some other UDF (unlikely to be sure) -- backup & restore original g_SortFunc so that the "collapsing in reverse order" behavior will automatically ensure proper operation.
-	ResultType sort_func_result_orig = g_SortFuncResult;
-	g_SortFunc = NULL; // Now that original has been saved above, reset to detect whether THIS sort uses a UDF.
-	g_SortFuncResult = OK;
-
+	// These may return, so must be done before changing any global variables.
 	_f_param_string(aContents, 0);
 	_f_param_string_opt(aOptions, 1);
+
+	IObject *sort_func_orig = g_SortFunc; // Because UDFs can be interrupted by other threads -- and because UDFs can themselves call Sort with some other UDF (unlikely to be sure) -- backup & restore original g_SortFunc so that the "collapsing in reverse order" behavior will automatically ensure proper operation.
+	ResultType sort_func_result_orig = g_SortFuncResult;
+	// The options are also needed after calling the UDF, to remove duplicates.
+	auto sort_case_sensitive_orig = g_SortCaseSensitive;
+	auto sort_numeric_orig = g_SortNumeric;
+	auto sort_reverse_orig = g_SortReverse;
+	auto sort_column_offset_orig = g_SortColumnOffset;
+	g_SortFunc = NULL; // Now that original has been saved above, reset to detect whether THIS sort uses a UDF.
+	g_SortFuncResult = OK;
 
 	// Resolve options.  First set defaults for options:
 	TCHAR delimiter = '\n';
@@ -1208,6 +1216,10 @@ end:
 		g_SortFunc->Release();
 	g_SortFunc = sort_func_orig;
 	g_SortFuncResult = sort_func_result_orig;
+	g_SortCaseSensitive = sort_case_sensitive_orig;
+	g_SortNumeric = sort_numeric_orig;
+	g_SortReverse = sort_reverse_orig;
+	g_SortColumnOffset = sort_column_offset_orig;
 }
 
 
@@ -1300,6 +1312,13 @@ BIF_DECL(BIF_SubStr) // Added in v1.0.46.
 	// Above has set extract_length to the exact number of characters that will actually be extracted.
 	LPTSTR result = haystack + starting_offset; // This is the result except for the possible need to truncate it below.
 
+	// The text of a number is in a local buffer, which is gone when this function returns.
+	if (haystack == haystack_buf)
+	{
+		tmemcpy(_f_retval_buf, result, extract_length);
+		_f_retval_buf[extract_length] = '\0';
+		_f_return_p(_f_retval_buf, extract_length);
+	}
 	// No need for any copying or termination, just send back part of haystack.
 	// Caller and Var::Assign() know that overlap is possible, so this seems safe.
 	_f_return_p(result, extract_length);

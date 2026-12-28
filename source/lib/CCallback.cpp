@@ -203,10 +203,7 @@ bif_impl FResult CallbackCreate(IObject *func, optl<StrArg> aOptions, optl<int> 
 	
 #ifdef WIN32_PLATFORM
 	if (!use_cdecl && actual_param_count > 31) // The ASM instruction currently used limits parameters to 31 (which should be plenty for any realistic use).
-	{
-		func->Release();
 		return FR_E_ARG(2);
-	}
 #endif
 
 	// GlobalAlloc() and dynamically-built code is the means by which a script can have an unlimited number of

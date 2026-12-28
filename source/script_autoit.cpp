@@ -729,7 +729,7 @@ static FResult ControlGetItems(Array *items, DWORD_PTR item_count, HWND control_
 	for (u = 0; u < item_count; ++u)
 	{
 		if (!SendMessageTimeout(control_window, y_msg, (WPARAM)u, (LPARAM)dyn_buf, SMTO_ABORTIFHUNG, 5000, &item_length)
-			|| item_length > length) // Guard against bogus return values. Also covers item_length == CB_ERR due to unsigned type.
+			|| item_length >= length) // Not >, since length includes the terminator.  Guard against bogus return values. Also covers item_length == CB_ERR due to unsigned type.
 			break;
 		dyn_buf[item_length] = '\0'; // Play it safe.
 		if (!items->Append(dyn_buf))
@@ -1083,6 +1083,7 @@ bif_impl FResult DirSelect(optl<StrArg> aRootDir, optl<int> aOptions, optl<StrAr
 	else
 		bi.lpfn = NULL;  // It will ignore the value of bi.lParam when lpfn is NULL.
 
+	bi.pidlRoot = NULL; // Default: use "My Computer" as the root dir.  Overridden below if a root dir was specified.
 	if (*root_dir)
 	{
 		IShellFolder *pDF;
@@ -1102,8 +1103,6 @@ bif_impl FResult DirSelect(optl<StrArg> aRootDir, optl<int> aOptions, optl<StrAr
 			bi.pidlRoot = pIdl;
 		}
 	}
-	else // No root directory.
-		bi.pidlRoot = NULL;  // Make it use "My Computer" as the root dir.
 
 	int iImage = 0;
 	bi.iImage = iImage;
@@ -1137,12 +1136,15 @@ bif_impl FResult DirSelect(optl<StrArg> aRootDir, optl<int> aOptions, optl<StrAr
 	--g_nFolderDialogs;
 
 	DIALOG_END
+	if (bi.pidlRoot)
+		pMalloc->Free((LPVOID)bi.pidlRoot);
 	if (!lpItemIDList)
 	{
 		// Due to rarity and because there doesn't seem to be any way to detect it,
 		// no exception is thrown when the function fails.  Instead, we just assume
 		// that the user pressed CANCEL (which should not be treated as an error):
 		aRetVal.SetEmpty();
+		pMalloc->Release();
 		return OK;
 	}
 
@@ -1276,8 +1278,10 @@ bif_impl FResult FileCreateShortcut(StrArg aTargetFile, StrArg aShortcutFile, op
 #endif
 			// MSDN says to pass "The absolute path of the file".  Windows 10 requires it.
 			WCHAR full_path[MAX_PATH];
-			GetFullPathNameW(wsz, _countof(full_path), full_path, NULL);
-			hr = ppf->Save(full_path, TRUE);
+			if (GetFullPath(wsz, full_path, _countof(full_path)))
+				hr = ppf->Save(full_path, TRUE);
+			else
+				hr = HRESULT_FROM_WIN32(GetLastError());
 			ppf->Release();
 		}
 		psl->Release();
@@ -1298,7 +1302,8 @@ bif_impl FResult FileRecycle(StrArg aFilePattern)
 	TCHAR szFileTemp[_MAX_PATH+2];
 
 	// au3: Get the fullpathname - required for UNDO to work
-	Line::Util_GetFullPathName(aFilePattern, szFileTemp);
+	if (!Line::Util_GetFullPathName(aFilePattern, szFileTemp)) // Otherwise it could recycle something else.
+		return FR_E_FAILED;
 
 	// au3: We must also make it a double nulled string *sigh*
 	szFileTemp[_tcslen(szFileTemp)+1] = '\0';
@@ -1376,10 +1381,10 @@ bool Line::Util_CopyDir(LPCTSTR szInputSource, LPCTSTR szInputDest, int Overwrit
 	bool bOverwrite = OverwriteMode == 1 || OverwriteMode == 2; // Strict validation for safety.
 
 	// Get the fullpathnames and strip trailing \s
-	TCHAR szSource[_MAX_PATH+2];
+	TCHAR szSource[_MAX_PATH+6]; // Leave room for "\*.*" and two terminators.
 	TCHAR szDest[_MAX_PATH+2];
-	Util_GetFullPathName(szInputSource, szSource);
-	Util_GetFullPathName(szInputDest, szDest);
+	if (!Util_GetFullPathName(szInputSource, szSource) || !Util_GetFullPathName(szInputDest, szDest))
+		return false;
 
 	// Permit !IsDir when copying to support extracting zip files.  Other checks prevent
 	// going in the other direction, which isn't supported by SHFileOperation anyway.
@@ -1490,7 +1495,8 @@ bool Line::Util_RemoveDir(LPCTSTR szInputSource, bool bRecurse)
 	}
 
 	// Get the fullpathnames and strip trailing \s
-	Util_GetFullPathName(szInputSource, szSource);
+	if (!Util_GetFullPathName(szInputSource, szSource))
+		return false;
 
 	// Ensure source is a directory
 	if (Util_IsDir(szSource) == false)
@@ -1528,8 +1534,13 @@ int Line::Util_CopyFile(LPCTSTR szInputSource, LPCTSTR szInputDest, bool bOverwr
 
 	// Get local version of our source/dest with full path names, strip trailing \s
 	// and normalize the path separator (replace / with \).
-	Util_GetFullPathName(szInputSource, szSource, _countof(szSource));
-	Util_GetFullPathName(szInputDest, szDest, _countof(szDest));
+	// Leave room for "\*.*" and in szDest for the expanded name.
+	if (   !Util_GetFullPathName(szInputSource, szSource, _countof(szSource) - 4)
+		|| !Util_GetFullPathName(szInputDest, szDest, _countof(szDest) - 2 * MAX_PATH)   )
+	{
+		aLastError = GetLastError();
+		return 1;
+	}
 
 	// If the source or dest is a directory then add *.* to the end
 	if (Util_IsDir(szSource))
@@ -1659,9 +1670,9 @@ void Line::Util_ExpandFilenameWildcard(LPCTSTR szSource, LPCTSTR szDest, LPTSTR 
 
 	// Source and Dest ext will either be ".nnnn" or "" or ".*", remove the period
 	if (szSrcExt[0] == '.')
-		_tcscpy(szSrcExt, &szSrcExt[1]);
+		tmemmove(szSrcExt, &szSrcExt[1], _tcslen(szSrcExt)); // Not _tcscpy, since they overlap.
 	if (szDestExt[0] == '.')
-		_tcscpy(szDestExt, &szDestExt[1]);
+		tmemmove(szDestExt, &szDestExt[1], _tcslen(szDestExt));
 
 	// Replace first * in the destfile with the srcfile, remove any other *
 	Util_ExpandFilenameWildcardPart(szSrcFile, szDestFile, szExpandedDest);
@@ -1733,22 +1744,14 @@ bool Line::Util_IsDir(LPCTSTR szPath) // Returns true if the path is a directory
 
 
 
-void Line::Util_GetFullPathName(LPCTSTR szIn, LPTSTR szOut)
-// Returns the full pathname and strips any trailing \s.  Assumes output is _MAX_PATH in size.
+bool Line::Util_GetFullPathName(LPCTSTR szIn, LPTSTR szOut, DWORD aBufSize)
+// Returns the full pathname and strips any trailing \s.  Returns false if it fails (see GetFullPath).
 {
 	ASSERT(*szIn && szOut);
-	LPTSTR szFilePart;
-	GetFullPathName(szIn, _MAX_PATH, szOut, &szFilePart);
+	if (!GetFullPath(szIn, szOut, aBufSize))
+		return false;
 	strip_trailing_backslash(szOut);
-}
-
-
-
-void Line::Util_GetFullPathName(LPCTSTR szIn, LPTSTR szOut, DWORD aBufSize)
-{
-	ASSERT(*szIn && szOut);
-	GetFullPathName(szIn, aBufSize, szOut, NULL);
-	strip_trailing_backslash(szOut);
+	return true;
 }
 
 
@@ -1782,8 +1785,10 @@ flags can be a combination of:
  	AdjustTokenPrivileges(hToken, FALSE, &tkp, 0, (PTOKEN_PRIVILEGES)NULL, 0); 
  
 	// Cannot test the return value of AdjustTokenPrivileges.
- 	if (GetLastError() != ERROR_SUCCESS) 
-		return FR_E_WIN32;
+	DWORD error = GetLastError();
+	CloseHandle(hToken);
+	if (error != ERROR_SUCCESS)
+		return FR_E_WIN32(error);
 
 	// ExitWindows
 	if (ExitWindowsEx(nFlag, 0))

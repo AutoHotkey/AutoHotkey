@@ -719,6 +719,8 @@ FResult StatusBarUtil(HWND aWindow, int aPartNumber, StrRet *aRetVal
 	// This avoids any risk of buffer overflow, such as if the text size or part type changes
 	// after SB_GETTEXTLENGTH returns but before SB_GETTEXT is processed.
 
+	// The result if the loop is aborted: an error if the caller waits, otherwise the text retrieved so far.
+	FResult fr = aTextToWaitFor ? FR_E_FAILED : OK;
 	DWORD_PTR result, start_time;
 	--aPartNumber; // Convert to zero-based for use below.
 
@@ -751,7 +753,10 @@ FResult StatusBarUtil(HWND aWindow, int aPartNumber, StrRet *aRetVal
 				// normal/intuitive matching, a match is also achieved if both are empty strings.
 				// In fact, IsTextMatch() yields "true" whenever aTextToWaitFor is the empty string:
 				if (aTextToWaitFor && IsTextMatch(local_buf, aTextToWaitFor))
-					return TRUE; // Indicate "match found".
+				{
+					fr = TRUE; // Indicate "match found".
+					break; // Not return, since the memory and process handle must be freed.
+				}
 			}
 			//else SB_GETTEXT msg timed out or failed.  Leave local_buf unaltered.  See comment below.
 		}
@@ -773,14 +778,16 @@ FResult StatusBarUtil(HWND aWindow, int aPartNumber, StrRet *aRetVal
 			&& (aWaitTime < 0 || (int)(aWaitTime - (GetTickCount() - start_time)) > SLEEP_INTERVAL_HALF)   )
 			MsgSleep(aCheckInterval);
 		else // Timed out.
-			return FALSE; // Indicate "timeout".
+		{
+			fr = FALSE; // Indicate "timeout".
+			break;
+		}
 	} // for()
 
 	FreeInterProcMem(handle, remote_buf);
-	// Consider this to be always successful, even if aBarHwnd == NULL.
 	if (aRetVal && !aRetVal->Copy(local_buf))
 		return FR_E_OUTOFMEM;
-	return OK;
+	return fr;
 }
 
 

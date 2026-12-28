@@ -974,14 +974,14 @@ ResultType Script::SetTrayIcon(LPCTSTR aIconFile, int aIconNumber, ToggleValueTy
 	mCustomIconSmall = new_icon_small;
 	mCustomIconNumber = aIconNumber;
 	
-	TCHAR full_path[MAX_PATH], *filename_marker;
+	TCHAR full_path[MAX_PATH];
 	// If the icon was loaded from a DLL, relative->absolute conversion below may produce the
 	// wrong result (i.e. in the typical case where the DLL is not in the working directory).
 	// So in that case, get the path of the module which contained the icon (if available).
 	// Get the full path in case it's a relative path.  This is documented and it's done in case
 	// the script ever changes its working directory:
 	if (   icon_module && GetModuleFileName(icon_module, full_path, _countof(full_path))
-		|| GetFullPathName(aIconFile, _countof(full_path) - 1, full_path, &filename_marker)   )
+		|| GetFullPath(aIconFile, full_path, _countof(full_path))   )
 		aIconFile = full_path;
 	free(mCustomIconFile);
 	mCustomIconFile = _tcsdup(aIconFile); // Failure isn't checked due to rarity and for simplicity; it'll be reported as empty in that case.
@@ -1333,7 +1333,14 @@ void ReleaseVarObjects(VarList &aVars)
 	{
 		Var &var = *aVars.mItem[v];
 		if (var.IsObject() && var.Type() == VAR_NORMAL)
-			var.ReleaseObject(); // ReleaseObject() vs Free() for performance (though probably not important at this point).
+		{
+			// If a reference to var was taken with &var, var is an alias for the VarRef which it contains.
+			// In that case, release the VarRef's value but not the VarRef itself, since var would still
+			// refer to it and might be used by an object's __Delete meta-function.
+			Var &target = *var.ResolveAlias();
+			if (target.IsObject())
+				target.ReleaseObject(); // ReleaseObject() vs Free() for performance (though probably not important at this point).
+		}
 		// Otherwise, maybe best not to free it in case an object's __Delete meta-function uses it?
 	}
 }
@@ -1631,14 +1638,13 @@ ResultType Script::OpenIncludedFile(TextStream *&ts, LPCTSTR aFileSpec, bool aAl
 	{
 		// Get the full path in case aFileSpec has a relative path.  This is done so that duplicates
 		// can be reliably detected (we only want to avoid including a given file more than once):
-		LPTSTR filename_marker;
 		if (*aFileSpec == '*')
 		{
 			tcslcpy(full_path, aFileSpec, _countof(full_path));
 			CharUpper(full_path); // Resource names must be upper-case.
 		}
-		else
-			GetFullPathName(aFileSpec, _countof(full_path), full_path, &filename_marker);
+		else if (!GetFullPath(aFileSpec, full_path, _countof(full_path)))
+			tcslcpy(full_path, aFileSpec, _countof(full_path));
 		// Check if this file was already included.  If so, it's not an error because we want
 		// to support automatic "include once" behavior.  So just ignore repeats:
 		if (!aAllowDuplicateInclude)
@@ -5737,7 +5743,8 @@ ResultType Script::ParseFatArrow(DerefList &aDeref, LPTSTR aPrmStart, LPTSTR aPr
 
 	if (!AddLine(ACT_BLOCK_BEGIN))
 		return FAIL;
-	auto block_begin = mLastLine;
+	// Not mLastLine, which can be a parameter's default initializer (see AddLine).
+	auto block_begin = mOpenBlock;
 
 	for (; aExprEnd > aExpr && IS_SPACE_OR_TAB(aExprEnd[-1]); --aExprEnd);
 	orig_end = *aExprEnd;
@@ -10643,6 +10650,15 @@ ResultType Line::ExecUntil(ExecUntilMode aMode, ResultToken *aResultToken, Line 
 		case ACT_STATIC:
 			if (result != OK)
 				return result;
+			// This line was already executed and removed, but can still be reached: by goto a label above it,
+			// by break out of nested loops above it, or if the function called itself before it got here.
+			if (!line->mArg->is_expression)
+			{
+				if (aMode == ONLY_ONE_LINE)
+					return result;
+				line = line->mNextLine;
+				continue;
+			}
 			// If this is the function's first line, must update mJumpToLine so that it will skip this one.
 			if (g.CurrentFunc && g.CurrentFunc->mJumpToLine == line)
 				g.CurrentFunc->mJumpToLine = line->mNextLine;
@@ -10653,6 +10669,7 @@ ResultType Line::ExecUntil(ExecUntilMode aMode, ResultToken *aResultToken, Line 
 			// Remove this line from the main list, so that it won't be executed again during normal flow.
 			line->mPrevLine->mNextLine = line->mNextLine;
 			line->mNextLine->mPrevLine = line->mPrevLine;
+			line->mArg->is_expression = false; // Prevent it from being evaluated again (see above).
 			if (aMode == ONLY_ONE_LINE)
 				return result;
 			line = line->mNextLine;
