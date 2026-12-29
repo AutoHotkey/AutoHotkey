@@ -1579,14 +1579,12 @@ BIF_DECL(BIF_Format)
 			if (*cp != '}') // Syntax error.
 				continue;
 			++cp;
-			lit = cp; // Mark this as the next literal character.
 
-			// Now that validation is complete, set last_param for use by the next {} or {:fmt}.
-			last_param = param;
-			
 			if (target)
 			{
-				int len = _stprintf(target, spec, value.value_int64);
+				int len = _sntprintf(target, size - (target - aResultToken.marker), spec, value.value_int64);
+				if (len < 0)
+					continue;
 				switch (custom_format)
 				{
 				case 0: break; // Might help performance to list this first.
@@ -1597,7 +1595,15 @@ BIF_DECL(BIF_Format)
 				target += len;
 			}
 			else
-				size += _sctprintf(spec, value.value_int64);
+			{
+				int len = _sctprintf(spec, value.value_int64);
+				if (len < 0) // Possibly an invalid specifier such as {:2147483648} (width exceeds INT_MAX).
+					continue; // Include invalid placeholders in the output, as documented.
+				size += len;
+			}
+			// Now that we're certain the specifier was valid, set things up for the next iteration.
+			last_param = param; // Consume the parameter.
+			lit = cp; // Consume the placeholder.
 		}
 		if (target)
 		{
