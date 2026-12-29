@@ -1080,13 +1080,14 @@ BIF_DECL(BIF_RegEx)
 // This function is the initial entry point for both RegExMatch() and RegExReplace().
 // Caller has set aResultToken.symbol to a default of SYM_INTEGER.
 {
-	if (ParamIndexToObject(0))
-		_f_throw_param(0, _T("String"));
-	if (ParamIndexToObject(1))
-		_f_throw_param(1, _T("String"));
+	// Use _f_retval_buf for haystack in case there are no matches and it can be returned as-is.
+	size_t temp_length;
+	LPTSTR haystack;
+	if (!TokenToStringParam(aResultToken, aParam, 0, _f_retval_buf, haystack, &temp_length))
+		return;
+	_f_param_string(needle, 1);
 
 	bool mode_is_replace = _f_callee_id == FID_RegExReplace;
-	LPTSTR needle = ParamIndexToString(1, _f_number_buf); // Caller has already ensured that at least two actual parameters are present.
 
 	pcret_extra *extra;
 	pcret *re;
@@ -1097,9 +1098,6 @@ BIF_DECL(BIF_RegEx)
 		return; // It already set aResultToken for us.
 
 	// Since compiling succeeded, get info about other parameters.
-	TCHAR haystack_buf[MAX_NUMBER_SIZE];
-	size_t temp_length;
-	LPTSTR haystack = ParamIndexToString(0, haystack_buf, &temp_length); // Caller has already ensured that at least two actual parameters are present.
 	int haystack_length = (int)temp_length;
 
 	int param_index = mode_is_replace ? 5 : 3;
@@ -1162,8 +1160,6 @@ BIF_DECL(BIF_RegEx)
 	{
 		RegExReplace(aResultToken, aParam, aParamCount, re, extra, haystack, haystack_length
 			, starting_offset, offset, number_of_ints_in_offset);
-		if (aResultToken.symbol == SYM_STRING && aResultToken.marker == haystack_buf) // The text of a number is in this function's local buffer.
-			aResultToken.marker = tmemcpy(_f_retval_buf, haystack_buf, haystack_length + 1);
 		return;
 	}
 	// OTHERWISE, THIS IS RegExMatch() not RegExReplace().
