@@ -8444,11 +8444,13 @@ LRESULT CALLBACK GuiWindowProc(HWND hWnd, UINT iMsg, WPARAM wParam, LPARAM lPara
 	{
 		pgui->AddRef(); // The callback may destroy the Gui or release the last reference to it.
 		bool handled = pgui->MsgMonitor(nullptr, iMsg, wParam, lParam, pmsg, (INT_PTR*)&msg_reply);
-		pgui->Release();
+		bool destroyed = pgui->mHwnd == NULL;
+		if (0 == pgui->Release())
+			destroyed = true;
 		if (handled)
 			return msg_reply;
-		if (GuiType::FindGui(hWnd) != pgui) // It was destroyed, so pgui may have been deleted.
-			return DefDlgProc(hWnd, iMsg, wParam, lParam);
+		if (destroyed) // pgui might be dangling pointer, so it is unsafe to continue.
+			return 0; // No point calling DefDlgProc, because there's no window.
 	}
 
 	switch (iMsg)
