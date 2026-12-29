@@ -1451,6 +1451,7 @@ BIF_DECL(BIF_Format)
 
 	LPCTSTR fmt = ParamIndexToString(0), lit, cp, cp_end, cp_spec;
 	LPTSTR target = NULL;
+	constexpr size_t MaxSize = ((size_t)~0) >> 1; // Exclusive upper bound (character count must be lower).
 	size_t size = 0;
 	int spec_len;
 	int param, last_param;
@@ -1473,8 +1474,12 @@ BIF_DECL(BIF_Format)
 				// Handle literal text to the left of the placeholder.
 				if (target)
 					tmemcpy(target, lit, cp_end - lit), target += cp_end - lit;
-				else
+				else if ((size_t)(cp_end - lit) < MaxSize - size)
 					size += cp_end - lit;
+				else {
+					size = MaxSize; // Throw MemoryError.
+					break;
+				}
 				lit = cp_end; // Mark this as the next literal character (to be overridden below if it's a valid placeholder).
 			}
 			cp = cp_end;
@@ -1487,7 +1492,7 @@ BIF_DECL(BIF_Format)
 				if (target)
 					*target++ = *cp;
 				else
-					++size;
+					++size; // Other checks prevent this from having any chance of overflow.
 				cp += 2;
 				lit = cp; // Mark this as the next literal character.
 				continue;
@@ -1600,6 +1605,11 @@ BIF_DECL(BIF_Format)
 				int len = _sctprintf(spec, value.value_int64);
 				if (len < 0) // Possibly an invalid specifier such as {:2147483648} (width exceeds INT_MAX).
 					continue; // Include invalid placeholders in the output, as documented.
+				if ((size_t)len >= MaxSize - size) // The total size would exceed the limit.
+				{
+					size = MaxSize; // Throw MemoryError.
+					break;
+				}
 				size += len;
 			}
 			// Now that we're certain the specifier was valid, set things up for the next iteration.
@@ -1613,6 +1623,8 @@ BIF_DECL(BIF_Format)
 			return;
 		}
 		// Finished first pass (calculating required size).
+		if (size >= MaxSize) // We actually need _TSIZE(size + 1) bytes, but the calculation would wrap around.
+			_f_throw_oom; // MaxSize - 1 would pass the check but always fail to allocate.
 		if (!TokenSetResult(aResultToken, NULL, size))
 			return;
 		aResultToken.symbol = SYM_STRING;
