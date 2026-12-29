@@ -363,6 +363,11 @@ FResult StrReplace(ExprTokenType &aSource, StrArg aOldStr, optl<StrArg> aNewStr,
 	auto oldstr = const_cast<LPTSTR>(aOldStr);
 	auto newstr = const_cast<LPTSTR>(aNewStr.value_or_empty());
 
+	// aSource is currently "Variant" (ExprTokenType&) to support embedded null characters,
+	// but should have "String" arg semantics (i.e. throw if an object is passed).
+	if (!length && TokenToObject(aSource))
+		return aRetVal.ParamError(0, &aSource, _T("String")) ? FR_ABORTED : FR_FAIL;
+
 	// Maintain this together with the equivalent section of BIF_InStr:
 	StringCaseSenseType string_case_sense = aCaseSense ? TokenToStringCase(*aCaseSense) : SCS_INSENSITIVE;
 	if (string_case_sense == SCS_INVALID 
