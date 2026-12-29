@@ -1451,7 +1451,8 @@ BIF_DECL(BIF_Format)
 
 	LPCTSTR fmt = ParamIndexToString(0), lit, cp, cp_end, cp_spec;
 	LPTSTR target = NULL;
-	int size = 0, spec_len;
+	size_t size = 0;
+	int spec_len;
 	int param, last_param;
 	TCHAR number_buf[MAX_NUMBER_SIZE];
 	TCHAR spec[12+MAX_INTEGER_LENGTH*2];
@@ -1473,7 +1474,7 @@ BIF_DECL(BIF_Format)
 				if (target)
 					tmemcpy(target, lit, cp_end - lit), target += cp_end - lit;
 				else
-					size += int(cp_end - lit);
+					size += cp_end - lit;
 				lit = cp_end; // Mark this as the next literal character (to be overridden below if it's a valid placeholder).
 			}
 			cp = cp_end;
