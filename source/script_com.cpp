@@ -310,7 +310,6 @@ BIF_DECL(BIF_ComObjConnect)
 			return;
 		
 		HRESULT hr = E_NOINTERFACE;
-		bool released = false; // Whether the initial reference to the event sink was released.
 		
 		if (ITypeInfo *ptinfo = GetClassTypeInfo(obj->mUnknown))
 		{
@@ -336,10 +335,6 @@ BIF_DECL(BIF_ComObjConnect)
 						if (typeattr->typekind == TKIND_DISPATCH)
 						{
 							hr = obj->mEventSink->Connect(prinfo, &typeattr->guid);
-							// Let the connection point's reference be the only one, so we can detect when it releases.
-							// If Connect() failed, this will delete the event sink, which will set mEventSink = nullptr.
-							obj->mEventSink->Release();
-							released = true;
 							prinfo->ReleaseTypeAttr(typeattr);
 							break;
 						}
@@ -351,8 +346,11 @@ BIF_DECL(BIF_ComObjConnect)
 			ptinfo->Release();
 		}
 
-		if (!released) // The object has no events: delete the event sink, which sets mEventSink = nullptr.
-			obj->mEventSink->Release();
+		// Let the connection point's reference be the only one, so we can detect when it releases.
+		// If Connect() failed or was not attempted, this will delete the event sink, which will set
+		// mEventSink = nullptr.
+		obj->mEventSink->Release();
+
 		if (FAILED(hr))
 			ComError(hr, aResultToken);
 	}
