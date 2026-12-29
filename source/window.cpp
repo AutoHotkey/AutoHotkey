@@ -746,11 +746,17 @@ FResult StatusBarUtil(HWND aWindow, int aPartNumber, StrRet *aRetVal
 		return FR_E_WIN32;
 	if (aPartNumber > part_count)
 		return FR_E_ARG(aTextToWaitFor ? 2 : 0);
-	if (  !(remote_buf = AllocInterProcMem(handle, _TSIZE(WINDOW_TEXT_SIZE + 1), aBarHwnd))  )
+	if (  !(remote_buf = AllocInterProcMem(handle, _TSIZE(MAXWORD + 1), aBarHwnd))  )
 		return FR_E_WIN32;
 
-	TCHAR local_buf[WINDOW_TEXT_SIZE + 1]; // The local counterpart to the buf allocated remotely above.
+	TCHAR local_buf[MAXWORD + 1]; // The local counterpart to the buf allocated remotely above.
+	// MAXWORD is used for the buffer sizes because SB_GETTEXT has a documented limit of 65535
+	// characters (and the length returned by SB_GETTEXTLENGTH or SB_GETTEXT is cast to WORD).
+	// This avoids any risk of buffer overflow, such as if the text size or part type changes
+	// after SB_GETTEXTLENGTH returns but before SB_GETTEXT is processed.
 
+	// The result if the loop is aborted: an error if the caller waits, otherwise the text retrieved so far.
+	FResult fr = aTextToWaitFor ? FR_E_FAILED : OK;
 	DWORD_PTR result, start_time;
 	--aPartNumber; // Convert to zero-based for use below.
 
@@ -758,28 +764,35 @@ FResult StatusBarUtil(HWND aWindow, int aPartNumber, StrRet *aRetVal
 	// unconditionally in the name of code size reduction (it's a low overhead call):
 	for (*local_buf = '\0', start_time = GetTickCount();;)
 	{
-		// MSDN recommends always checking the length of the bar text.  It implies that the length is
-		// unrestricted, so a crash due to buffer overflow could otherwise occur:
+		// Send SB_GETTEXTLENGTH merely to determine whether the part is owner-drawn, since
+		// in that case the return value of SB_GETTEXT is ambiguous and there's no documented
+		// guarantee that the buffer will have a defined value.
 		if (SendMessageTimeout(aBarHwnd, SB_GETTEXTLENGTH, aPartNumber, 0, SMTO_ABORTIFHUNG, SB_TIMEOUT, &result))
 		{
-			// Testing confirms that LOWORD(result) [the length] does not include the zero terminator.
-			if (LOWORD(result) > WINDOW_TEXT_SIZE) // Text would be too large (very unlikely but good to check for security).
-				break; // Abort the operation.
-			// Retrieve the bar's text:
-			if (SendMessageTimeout(aBarHwnd, SB_GETTEXT, aPartNumber, (LPARAM)remote_buf, SMTO_ABORTIFHUNG, SB_TIMEOUT, &result))
+			// If the part is empty or owner-drawn, skip SB_GETTEXT; otherwise, retrieve the part's text:
+			if (!LOWORD(result)
+				|| SendMessageTimeout(aBarHwnd, SB_GETTEXT, aPartNumber, (LPARAM)remote_buf, SMTO_ABORTIFHUNG, SB_TIMEOUT, &result))
 			{
-				if (!ReadProcessMemory(handle, remote_buf, local_buf, _TSIZE(LOWORD(result) + 1), NULL)) // +1 to include the terminator (verified: length doesn't include zero terminator).
+				if (LOWORD(result)
+					&& !ReadProcessMemory(handle, remote_buf, local_buf, _TSIZE(LOWORD(result)), NULL))
 				{
 					// Fairly critical error (though rare) so seems best to abort.
 					*local_buf = '\0';  // In case it changed the buf before failing.
 					break;
 				}
+				// Length doesn't include the null terminator.  Terminate explicitly in case SB_GETTEXT
+				// didn't write a null-terminated string.  Testing shows that an owner-drawn part would
+				// null-terminate at position 0 anyway, but this extra bit of caution costs nothing.
+				local_buf[LOWORD(result)] = '\0';
 
 				// Check if the retrieved text matches the caller's criteria. In addition to
 				// normal/intuitive matching, a match is also achieved if both are empty strings.
 				// In fact, IsTextMatch() yields "true" whenever aTextToWaitFor is the empty string:
 				if (aTextToWaitFor && IsTextMatch(local_buf, aTextToWaitFor))
-					return TRUE; // Indicate "match found".
+				{
+					fr = TRUE; // Indicate "match found".
+					break; // Not return, since the memory and process handle must be freed.
+				}
 			}
 			//else SB_GETTEXT msg timed out or failed.  Leave local_buf unaltered.  See comment below.
 		}
@@ -801,14 +814,16 @@ FResult StatusBarUtil(HWND aWindow, int aPartNumber, StrRet *aRetVal
 			&& (aWaitTime < 0 || (int)(aWaitTime - (GetTickCount() - start_time)) > SLEEP_INTERVAL_HALF)   )
 			MsgSleep(aCheckInterval);
 		else // Timed out.
-			return FALSE; // Indicate "timeout".
+		{
+			fr = FALSE; // Indicate "timeout".
+			break;
+		}
 	} // for()
 
 	FreeInterProcMem(handle, remote_buf);
-	// Consider this to be always successful, even if aBarHwnd == NULL.
 	if (aRetVal && !aRetVal->Copy(local_buf))
 		return FR_E_OUTOFMEM;
-	return OK;
+	return fr;
 }
 
 

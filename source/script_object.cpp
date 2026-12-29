@@ -4190,6 +4190,7 @@ ResultType MsgMonitorList::Call(ExprTokenType *aParamValue, int aParamCount, UIN
 	
 	for (MsgMonitorInstance inst (*this); inst.index < inst.count; ++inst.index)
 	{
+		inst.deleted = false; // Reset this for IsRunning(), since the previous callback may have removed itself.
 		MsgMonitorStruct &mon = mMonitor[inst.index];
 		if (mon.msg != aMsg || mon.msg_type != aMsgType)
 			continue;

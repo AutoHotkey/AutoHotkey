@@ -1233,8 +1233,7 @@ public:
 	static void Util_ExpandFilenameWildcard(LPCTSTR szSource, LPCTSTR szDest, LPTSTR szExpandedDest);
 	static void Util_ExpandFilenameWildcardPart(LPCTSTR szSource, LPCTSTR szDest, LPTSTR szExpandedDest);
 	static bool Util_IsDir(LPCTSTR szPath);
-	static void Util_GetFullPathName(LPCTSTR szIn, LPTSTR szOut);
-	static void Util_GetFullPathName(LPCTSTR szIn, LPTSTR szOut, DWORD aBufSize);
+	static bool Util_GetFullPathName(LPCTSTR szIn, LPTSTR szOut, DWORD aBufSize = _MAX_PATH);
 };
 
 
@@ -1939,17 +1938,19 @@ struct MsgMonitorInstance
 	int index;
 	int count;
 	bool deleted;
+	bool orphan; // The list has been disposed of and may have been deleted.
 
 	MsgMonitorInstance(MsgMonitorList &aList)
 		: list(aList), previous(aList.mTop), index(0), count(aList.mCount)
-		, deleted(false)
+		, deleted(false), orphan(false)
 	{
 		aList.mTop = this;
 	}
 
 	~MsgMonitorInstance()
 	{
-		list.mTop = previous;
+		if (!orphan)
+			list.mTop = previous;
 	}
 
 	void Delete(int mon_index)
@@ -1960,7 +1961,8 @@ struct MsgMonitorInstance
 				deleted = true; // Callers who care about this will reset it after each iteration.
 			index--; // So index+1 is the next item.
 		}
-		count--;
+		if (mon_index < count) // Otherwise it was added after the iteration began and isn't counted.
+			count--;
 	}
 	
 	void Dispose()
@@ -2460,7 +2462,7 @@ public:
 	UINT GetFreeMenuItemID();
 	UserMenu *FindMenu(HMENU aMenuHandle);
 	UserMenu *AddMenu(UserMenu *aMenu);
-	ResultType ScriptDeleteMenu(UserMenu *aMenu);
+	ResultType RemoveMenu(UserMenu *aMenu);
 	UserMenuItem *FindMenuItemByID(UINT aID)
 	{
 		for (UserMenu *m = mFirstMenu; m; m = m->mNextMenu)

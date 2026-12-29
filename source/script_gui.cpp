@@ -2284,12 +2284,27 @@ bool GuiType::Delete() // IObject::Delete()
 
 
 
+// Keeps a Gui or control in memory while a function of the script may be called, e.g. for a message, which
+// may destroy it.  After that, mHwnd is NULL and the controls are deleted (except those which are kept).
+template<typename T> struct KeepObject
+{
+	T &object;
+	KeepObject(T &aObject) : object(aObject) { object.AddRef(); }
+	~KeepObject() { object.Release(); }
+};
+
+
+
 FResult GuiType::Destroy()
 // Destroys the window and performs related cleanup which is only necessary for
 // a successfully constructed Gui, then calls Dispose() for the remaining cleanup.
 {
 	if (!mHwnd)
 		return OK; // We have already been destroyed.
+
+	// Keep this object until the end of this function.  Script which is called below (e.g. by the
+	// WM_SHOWWINDOW message of ShowWindow) may release the last reference to it.
+	KeepObject<GuiType> keep(*this);
 
 	// First destroy any windows owned by this window, since they will be auto-destroyed
 	// anyway due to their being owned.  By destroying them explicitly, the Destroy()
@@ -2344,6 +2359,10 @@ FResult GuiType::Destroy()
 		// being owned by script's main window), so it would be bad to call DestroyWindow() again since
 		// it's already in progress.
 	}
+	// If Destroy() was called again by a function of the script (e.g. for WM_SHOWWINDOW or WM_DESTROY), that call has
+	// already done everything below.  The nested call must not be ignored, since ExitApp also destroys all Guis.
+	if (!mHwnd)
+		return OK;
 
 	// This is done here rather than in Dispose() because a Gui is added to the list only
 	// after being successfully constructed, and should remain there only until the window
@@ -2355,6 +2374,10 @@ FResult GuiType::Destroy()
 	// this object) and the Gui has been removed from the list, the script might still have
 	// a reference to it.  It is therefore important that this is done to mark the Gui as
 	// invalid, so Invoke() raises an error:
+	// If WM_DESTROY called us, the window still gets messages such as WM_NCDESTROY, for which
+	// FindGui() would return this object, even if it has been deleted.
+	if (IsWindow(mHwnd))
+		SetWindowLongPtr(mHwnd, GWLP_USERDATA, 0);
 	mHwnd = NULL;
 
 	// Clean up final resources.
@@ -2363,8 +2386,11 @@ FResult GuiType::Destroy()
 	// The following might release the final reference to this object, thereby causing 'this'
 	// to be deleted.  See VisibilityChanged() for details.
 	if (mVisibleRefCounted)
+	{
+		mVisibleRefCounted = false;
 		Release();
-	// IT IS NOW UNSAFE TO REFER TO ANY NON-STATIC MEMBERS OF THIS OBJECT.
+	}
+	// keep still holds a reference.
 
 	// If this Gui was the last thing keeping the script running, exit the script:
 	g_script.ExitIfNotPersistent(EXIT_CLOSE);
@@ -7844,6 +7870,7 @@ void GuiType::Cancel()
 {
 	if (mHwnd)
 	{
+		KeepObject<GuiType> keep(*this);
 		ShowWindow(mHwnd, SW_HIDE);
 		VisibilityChanged(); // This may Release() and indirectly Destroy() the Gui.
 	}
@@ -7883,6 +7910,8 @@ void GuiType::Escape() // Similar to close, except typically called when the use
 
 void GuiType::VisibilityChanged()
 {
+	if (!mHwnd) // Destroy() has released the reference.
+		return;
 	// Adjust the ref count to reflect the fact that the user has a "reference" to the GUI;
 	// that is, the user can interact with it, raising events which may cause callbacks into
 	// script.  The script doesn't need any other references to the GUI, since one will be
@@ -8423,6 +8452,8 @@ LRESULT CALLBACK GuiWindowProc(HWND hWnd, UINT iMsg, WPARAM wParam, LPARAM lPara
 		// If it ever becomes necessary, the GuiType pointer could be passed as lpParam of CreateWindowEx().
 
 	case WM_SIZE: // Listed first for performance.
+	{
+		KeepObject<GuiType> keep(*pgui);
 		pgui->mIsMinimized = wParam == SIZE_MINIMIZED; // See "case WM_SETFOCUS" for comments.
 		if (pgui->mStatusBarHwnd)
 			// Send the msg even if the bar is hidden because the OS typically knows not to do extra drawing work for
@@ -8430,6 +8461,8 @@ LRESULT CALLBACK GuiWindowProc(HWND hWnd, UINT iMsg, WPARAM wParam, LPARAM lPara
 			// Known/documented limitation: In spite of being in the right z-order position, any control that
 			// overlaps the status bar might sometimes get drawn on top of it.
 			SendMessage(pgui->mStatusBarHwnd, WM_SIZE, wParam, lParam); // It apparently ignores wParam and lParam, but just in case send it the actuals.
+		if (!pgui->mHwnd) // Destroyed by a function which was called meanwhile.
+			return 0;
 		switch (wParam)
 		{
 		case SIZE_RESTORED: wParam = 0; break;
@@ -8448,6 +8481,7 @@ LRESULT CALLBACK GuiWindowProc(HWND hWnd, UINT iMsg, WPARAM wParam, LPARAM lPara
 		return 0; // "If an application processes this message, it should return zero."
 		// Testing shows that the window still resizes correctly (controls are revealed as the window
 		// is expanded) even if the event isn't passed on to the default proc.
+	}
 
 	case WM_GETMINMAXINFO: // Added for v1.0.44.13.
 	{
@@ -8544,6 +8578,7 @@ LRESULT CALLBACK GuiWindowProc(HWND hWnd, UINT iMsg, WPARAM wParam, LPARAM lPara
 
 	case WM_NOTIFY:
 	{
+		KeepObject<GuiType> keep(*pgui);
 		NMHDR &nmhdr = *(LPNMHDR)lParam;
 		if (!nmhdr.idFrom)
 		{
@@ -8567,6 +8602,8 @@ LRESULT CALLBACK GuiWindowProc(HWND hWnd, UINT iMsg, WPARAM wParam, LPARAM lPara
 		if (pgui->ControlWmNotify(control, &nmhdr, retval))
 			// A handler was found for this notification and it returned a value.
 			return retval;
+		if (!pgui->mHwnd) // The handler destroyed the Gui, so control may have been deleted.
+			return 0;
 
 		UINT_PTR event_info = NO_EVENT_INFO; // Set default, to be possibly overridden below.
 		USHORT gui_event = GUI_EVENT_NONE;
@@ -10130,6 +10167,9 @@ void GuiType::ControlGetBkColor(GuiControlType &aControl, bool aUseWindowColor, 
 void GuiType::ControlUpdateCurrentTab(GuiControlType &aTabControl, bool aFocusFirstControl)
 // Handles the selection of a new tab in a tab control.
 {
+	// Showing or focusing a control may call a function of the script, which may destroy the Gui.
+	KeepObject<GuiType> keep(*this);
+	KeepObject<GuiControlType> keep_tab(aTabControl);
 	int curr_tab_index = TabCtrl_GetCurSel(aTabControl.hwnd);
 	// If there's no tab selected, any controls contained by the tab control should be hidden.
 	// This can happen if all tabs are removed, such as by GuiControl,,TabCtl,|
@@ -10230,6 +10270,8 @@ void GuiType::ControlUpdateCurrentTab(GuiControlType &aTabControl, bool aFocusFi
 		if (will_be_visible != has_visible_style)
 		{
 			ShowWindow(control.hwnd, will_be_visible ? SW_SHOWNOACTIVATE : SW_HIDE);
+			if (!mHwnd)
+				return;
 			control_state_altered = true;
 		}
 		if (will_be_enabled != has_enabled_style)
@@ -10237,6 +10279,8 @@ void GuiType::ControlUpdateCurrentTab(GuiControlType &aTabControl, bool aFocusFi
 			// Note that it seems to make sense to disable even text/pic/groupbox controls because
 			// they can receive clicks and double clicks (except GroupBox).
 			EnableWindow(control.hwnd, will_be_enabled);
+			if (!mHwnd)
+				return;
 			control_state_altered = true;
 		}
 		if (control_state_altered)
@@ -10291,6 +10335,9 @@ void GuiType::ControlUpdateCurrentTab(GuiControlType &aTabControl, bool aFocusFi
 		}
 	}
 
+	if (!mHwnd)
+		return;
+
 	if (parent_is_visible_and_not_minimized) // Fix for v1.0.25.14.  See further above for details.
 		SendMessage(mHwnd, WM_SETREDRAW, TRUE, 0); // Re-enable drawing before below so that tab can be focused below.
 
@@ -10310,7 +10357,7 @@ void GuiType::ControlUpdateCurrentTab(GuiControlType &aTabControl, bool aFocusFi
 	// Seems best to invalidate the entire client area because otherwise, if any of the tab's controls lie
 	// outside of its interior (this is common for TCS_BUTTONS style), they would not get repainted properly.
 	// In addition, tab controls tend to occupy the majority of their parent's client area anyway:
-	if (parent_is_visible_and_not_minimized)
+	if (parent_is_visible_and_not_minimized && mHwnd)
 	{
 		if (invalidate_entire_parent)
 			InvalidateRect(mHwnd, NULL, TRUE); // TRUE seems safer.
@@ -10490,7 +10537,11 @@ ResultType GuiType::SelectAdjacentTab(GuiControlType &aTabControl, bool aMoveToR
 	// MSDN: "A tab control does not send a TCN_SELCHANGING or TCN_SELCHANGE notification message
 	// when a tab is selected using the TCM_SETCURSEL message."
 	TabCtrl_SetCurSel(aTabControl.hwnd, selected_tab);
+	KeepObject<GuiType> keep(*this); // See ControlUpdateCurrentTab().
+	KeepObject<GuiControlType> keep_tab(aTabControl);
 	ControlUpdateCurrentTab(aTabControl, aFocusFirstControl);
+	if (!mHwnd)
+		return OK;
 
 	// Fix for v1.0.35: Keyboard navigation of a tab control should still launch the tab's event handler
 	// if it has one:

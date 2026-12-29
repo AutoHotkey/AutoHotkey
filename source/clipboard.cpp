@@ -128,7 +128,8 @@ size_t Clipboard::Get(LPTSTR aBuf)
 			for (i = 0; i < file_count; ++i)
 			{
 				// Caller has already ensured aBuf is large enough to hold them all:
-				aBuf += DragQueryFile((HDROP)mClipMemNowLocked, i, aBuf, 999);
+				// Not a fixed limit, since mLength was calculated from the actual lengths.
+				aBuf += DragQueryFile((HDROP)mClipMemNowLocked, i, aBuf, DragQueryFile((HDROP)mClipMemNowLocked, i, NULL, 0) + 1);
 				if (i < file_count - 1) // i.e. don't add newline after the last filename.
 				{
 					*aBuf++ = '\r';  // These two are the proper newline sequence that the OS prefers.

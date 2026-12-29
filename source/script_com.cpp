@@ -336,9 +336,6 @@ BIF_DECL(BIF_ComObjConnect)
 						if (typeattr->typekind == TKIND_DISPATCH)
 						{
 							hr = obj->mEventSink->Connect(prinfo, &typeattr->guid);
-							// Let the connection point's reference be the only one, so we can detect when it releases.
-							// If Connect() failed, this will delete the event sink, which will set mEventSink = nullptr.
-							obj->mEventSink->Release();
 							prinfo->ReleaseTypeAttr(typeattr);
 							break;
 						}
@@ -349,6 +346,11 @@ BIF_DECL(BIF_ComObjConnect)
 			}
 			ptinfo->Release();
 		}
+
+		// Let the connection point's reference be the only one, so we can detect when it releases.
+		// If Connect() failed or was not attempted, this will delete the event sink, which will set
+		// mEventSink = nullptr.
+		obj->mEventSink->Release();
 
 		if (FAILED(hr))
 			ComError(hr, aResultToken);

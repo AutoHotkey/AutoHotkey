@@ -531,7 +531,9 @@ bif_impl FResult ImageSearch(ResultToken *aFoundX, ResultToken *aFoundY
 			DeleteObject(ii.hbmColor); // DeleteObject() probably handles NULL okay since few MSDN/other examples ever check for NULL.
 			DeleteObject(ii.hbmMask);
 		}
-		if (   !(hbitmap_image = IconToBitmap((HICON)hbitmap_image, true))   )
+		hbitmap_image = IconToBitmap((HICON)hbitmap_image, !no_delete_bitmap); // Don't destroy the icon if it belongs to the script ("HICON:*handle").
+		no_delete_bitmap = false; // The new bitmap is ours in any case.
+		if (!hbitmap_image)
 			goto end;
 	}
 

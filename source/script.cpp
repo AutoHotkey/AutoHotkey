@@ -447,11 +447,12 @@ void Script::DestroyWindows()
 		DestroyIcon(mCustomIconSmall); // Should always be non-NULL if mCustomIcon is non-NULL.
 	}
 
-	// Since they're not associated with a window, we must free the resources for all popup menus.
-	// Update: Even if a menu is being used as a GUI window's menu bar, see note above for why menu
-	// destruction is done AFTER the GUI windows are destroyed:
-	for (UserMenu *m = mFirstMenu; m; m = m->mNextMenu)
-		m->Dispose();
+	// Free the resources for all popup menus.
+	// Deleting a menu's items can cause the menu itself to be deleted if an item callback holds a
+	// circular reference to the menu.  Rather than specifically accounting for that, each menu is
+	// unconditionally removed from the list during disposal, so we only look at mFirstMenu.
+	while (mFirstMenu)
+		mFirstMenu->Dispose();
 
 	// Since tooltip windows are unowned, they should be destroyed to avoid resource leak:
 	for (i = 0; i < MAX_TOOLTIPS; ++i)
@@ -1005,14 +1006,14 @@ ResultType Script::SetTrayIcon(LPCTSTR aIconFile, int aIconNumber, ToggleValueTy
 	mCustomIconSmall = new_icon_small;
 	mCustomIconNumber = aIconNumber;
 	
-	TCHAR full_path[MAX_PATH], *filename_marker;
+	TCHAR full_path[MAX_PATH];
 	// If the icon was loaded from a DLL, relative->absolute conversion below may produce the
 	// wrong result (i.e. in the typical case where the DLL is not in the working directory).
 	// So in that case, get the path of the module which contained the icon (if available).
 	// Get the full path in case it's a relative path.  This is documented and it's done in case
 	// the script ever changes its working directory:
 	if (   icon_module && GetModuleFileName(icon_module, full_path, _countof(full_path))
-		|| GetFullPathName(aIconFile, _countof(full_path) - 1, full_path, &filename_marker)   )
+		|| GetFullPath(aIconFile, full_path, _countof(full_path))   )
 		aIconFile = full_path;
 	free(mCustomIconFile);
 	mCustomIconFile = _tcsdup(aIconFile); // Failure isn't checked due to rarity and for simplicity; it'll be reported as empty in that case.
@@ -1439,7 +1440,14 @@ void ReleaseVarObjects(VarList &aVars)
 	{
 		Var &var = *aVars.mItem[v];
 		if (var.IsObject() && var.Type() == VAR_NORMAL)
-			var.ReleaseObject(); // ReleaseObject() vs Free() for performance (though probably not important at this point).
+		{
+			// If a reference to var was taken with &var, var is an alias for the VarRef which it contains.
+			// In that case, release the VarRef's value but not the VarRef itself, since var would still
+			// refer to it and might be used by an object's __Delete meta-function.
+			Var &target = *var.ResolveAlias();
+			if (target.IsObject())
+				target.ReleaseObject(); // ReleaseObject() vs Free() for performance (though probably not important at this point).
+		}
 		// Otherwise, maybe best not to free it in case an object's __Delete meta-function uses it?
 	}
 }
@@ -1718,7 +1726,6 @@ ResultType Script::SourceFileIndex(LPCTSTR aFileSpec, FileIndexType &aFileIndex)
 	TCHAR full_path[T_MAX_PATH];
 
 	// Get the full path in case aFileSpec has a relative path.
-	LPTSTR filename_marker;
 	if (*aFileSpec == '*')
 	{
 		tcslcpy(full_path, aFileSpec, _countof(full_path));
@@ -1730,8 +1737,8 @@ ResultType Script::SourceFileIndex(LPCTSTR aFileSpec, FileIndexType &aFileIndex)
 		Line::sSourceFile[aFileIndex = Line::sSourceFileCount++] = mFileSpec;
 		return OK;
 	}
-	else
-		GetFullPathName(aFileSpec, _countof(full_path), full_path, &filename_marker);
+	else if (!GetFullPath(aFileSpec, full_path, _countof(full_path)))
+		tcslcpy(full_path, aFileSpec, _countof(full_path));
 	
 	// Check if this file already has an index assigned.
 	for (int i = Line::sSourceFileCount - 1; i >= 0; --i)
@@ -11126,6 +11133,15 @@ ResultType Line::ExecUntil(ExecUntilMode aMode, ResultToken *aResultToken, Line 
 		case ACT_STATIC:
 			if (result != OK)
 				return result;
+			// This line was already executed and removed, but can still be reached: by goto a label above it,
+			// by break out of nested loops above it, or if the function called itself before it got here.
+			if (!line->mArg->is_expression)
+			{
+				if (aMode == ONLY_ONE_LINE)
+					return result;
+				line = line->mNextLine;
+				continue;
+			}
 			// If this is the function's first line, must update mJumpToLine so that it will skip this one.
 			if (g.CurrentFunc && g.CurrentFunc->mJumpToLine == line)
 				g.CurrentFunc->mJumpToLine = line->mNextLine;
@@ -11136,6 +11152,7 @@ ResultType Line::ExecUntil(ExecUntilMode aMode, ResultToken *aResultToken, Line 
 			// Remove this line from the main list, so that it won't be executed again during normal flow.
 			line->mPrevLine->mNextLine = line->mNextLine;
 			line->mNextLine->mPrevLine = line->mPrevLine;
+			line->mArg->is_expression = false; // Prevent it from being evaluated again (see above).
 			if (aMode == ONLY_ONE_LINE)
 				return result;
 			line = line->mNextLine;

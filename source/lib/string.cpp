@@ -602,7 +602,7 @@ void SplitPath(LPCTSTR aFileSpec, LPCTSTR &aName, LPCTSTR &aExtDot, LPCTSTR &aDi
 			if (   !(drive_end = _tcschr(drive + 2, '\\'))   )
 				drive_end = drive + _tcslen(drive); // Set it to the position of the zero terminator instead.
 		}
-		else if (*(drive + 1) == ':') // It's an absolute path.
+		else if (*drive && drive[1] == ':') // It's an absolute path.  Check *drive, since aFileSpec may be empty.
 			// Assign letter and colon for consistency with server naming convention above.
 			// i.e. so that server name and drive can be used without having to worry about
 			// whether it needs a colon added or not.
@@ -779,13 +779,19 @@ BIF_DECL(BIF_Sort)
 	// Set defaults in case of early goto:
 	LPTSTR mem_to_free = NULL;
 	LPTSTR *item = NULL; // The index/pointer list used for the sort.
-	IObject *sort_func_orig = g_SortFunc; // Because UDFs can be interrupted by other threads -- and because UDFs can themselves call Sort with some other UDF (unlikely to be sure) -- backup & restore original g_SortFunc so that the "collapsing in reverse order" behavior will automatically ensure proper operation.
-	ResultType sort_func_result_orig = g_SortFuncResult;
-	g_SortFunc = NULL; // Now that original has been saved above, reset to detect whether THIS sort uses a UDF.
-	g_SortFuncResult = OK;
-
+	// These may return, so must be done before changing any global variables.
 	_f_param_string(aContents, 0);
 	_f_param_string_opt(aOptions, 1);
+
+	IObject *sort_func_orig = g_SortFunc; // Because UDFs can be interrupted by other threads -- and because UDFs can themselves call Sort with some other UDF (unlikely to be sure) -- backup & restore original g_SortFunc so that the "collapsing in reverse order" behavior will automatically ensure proper operation.
+	ResultType sort_func_result_orig = g_SortFuncResult;
+	// The options are also needed after calling the UDF, to remove duplicates.
+	auto sort_case_sensitive_orig = g_SortCaseSensitive;
+	auto sort_numeric_orig = g_SortNumeric;
+	auto sort_reverse_orig = g_SortReverse;
+	auto sort_column_offset_orig = g_SortColumnOffset;
+	g_SortFunc = NULL; // Now that original has been saved above, reset to detect whether THIS sort uses a UDF.
+	g_SortFuncResult = OK;
 
 	// Resolve options.  First set defaults for options:
 	TCHAR delimiter = '\n';
@@ -1152,6 +1158,10 @@ end:
 		g_SortFunc->Release();
 	g_SortFunc = sort_func_orig;
 	g_SortFuncResult = sort_func_result_orig;
+	g_SortCaseSensitive = sort_case_sensitive_orig;
+	g_SortNumeric = sort_numeric_orig;
+	g_SortReverse = sort_reverse_orig;
+	g_SortColumnOffset = sort_column_offset_orig;
 }
 
 
@@ -1204,8 +1214,11 @@ BIF_DECL(BIF_SubStr) // Added in v1.0.46.
 	_f_set_retval_p(_T(""), 0);
 
 	// Get the first arg, which is the string used as the source of the extraction. Call it "haystack" for clarity.
+	// Using _f_retval_buf for numbers allows them to be returned without an additional copy in some cases.
 	INT_PTR haystack_length;
-	_f_param_string(haystack, 0, (size_t *)&haystack_length);
+	LPTSTR haystack;
+	if (!TokenToStringParam(aResultToken, aParam, 0, _f_retval_buf, haystack, (size_t *)&haystack_length))
+		return;
 
 	// Load-time validation has ensured that at least the first two parameters are present:
 	Throw_if_Param_NaN(1);
@@ -1376,7 +1389,9 @@ BIF_DECL(BIF_Format)
 
 	LPCTSTR fmt = ParamIndexToString(0), lit, cp, cp_end, cp_spec;
 	LPTSTR target = NULL;
-	int size = 0, spec_len;
+	constexpr size_t MaxSize = ((size_t)~0) >> 1; // Exclusive upper bound (character count must be lower).
+	size_t size = 0;
+	int spec_len;
 	int param, last_param;
 	TCHAR number_buf[MAX_NUMBER_SIZE];
 	TCHAR spec[12+MAX_INTEGER_LENGTH*2];
@@ -1397,8 +1412,12 @@ BIF_DECL(BIF_Format)
 				// Handle literal text to the left of the placeholder.
 				if (target)
 					tmemcpy(target, lit, cp_end - lit), target += cp_end - lit;
-				else
-					size += int(cp_end - lit);
+				else if ((size_t)(cp_end - lit) < MaxSize - size)
+					size += cp_end - lit;
+				else {
+					size = MaxSize; // Throw MemoryError.
+					break;
+				}
 				lit = cp_end; // Mark this as the next literal character (to be overridden below if it's a valid placeholder).
 			}
 			cp = cp_end;
@@ -1411,7 +1430,7 @@ BIF_DECL(BIF_Format)
 				if (target)
 					*target++ = *cp;
 				else
-					++size;
+					++size; // Other checks prevent this from having any chance of overflow.
 				cp += 2;
 				lit = cp; // Mark this as the next literal character.
 				continue;
@@ -1435,7 +1454,9 @@ BIF_DECL(BIF_Format)
 				// Skip valid format specifier options.
 				for (cp = cp_spec; *cp && _tcschr(_T("-+0 #"), *cp); ++cp); // flags
 				for ( ; *cp >= '0' && *cp <= '9'; ++cp); // width
-				if (*cp == '.') do ++cp; while (*cp >= '0' && *cp <= '9'); // .precision
+				LPCTSTR precision = nullptr;
+				if (*cp == '.') // .precision
+					for (precision = ++cp; *cp >= '0' && *cp <= '9'; ++cp);
 				spec_len = int(cp - cp_spec);
 				// For now, size specifiers (h | l | ll | w | I | I32 | I64) are not supported.
 				if (!*cp) // Specifier runs to the end of the string: no closing brace, and the
@@ -1449,6 +1470,12 @@ BIF_DECL(BIF_Format)
 
 				if (_tcschr(_T("diouxX"), *cp))
 				{
+					// The version of _scwprintf in Windows SDK 10.0.26100.0 was found to corrupt the
+					// stack when it can't malloc(precision*4), as it falls back to an internal buffer
+					// but does not limit the number of characters it writes to the buffer.  Limiting
+					// it to 256 characters ensures the internal buffer is always sufficient.
+					if (precision && _tcstoul(precision, nullptr, 10) > 256)
+						continue; // Include invalid placeholders in the output, as documented.
 					spec[spec_len++] = 'I';
 					spec[spec_len++] = '6';
 					spec[spec_len++] = '4';
@@ -1504,14 +1531,12 @@ BIF_DECL(BIF_Format)
 			if (*cp != '}') // Syntax error.
 				continue;
 			++cp;
-			lit = cp; // Mark this as the next literal character.
 
-			// Now that validation is complete, set last_param for use by the next {} or {:fmt}.
-			last_param = param;
-			
 			if (target)
 			{
-				int len = _stprintf(target, spec, value.value_int64);
+				int len = _sntprintf(target, size - (target - aResultToken.marker), spec, value.value_int64);
+				if (len < 0)
+					continue;
 				switch (custom_format)
 				{
 				case 0: break; // Might help performance to list this first.
@@ -1522,7 +1547,20 @@ BIF_DECL(BIF_Format)
 				target += len;
 			}
 			else
-				size += _sctprintf(spec, value.value_int64);
+			{
+				int len = _sctprintf(spec, value.value_int64);
+				if (len < 0) // Possibly an invalid specifier such as {:2147483648} (width exceeds INT_MAX).
+					continue; // Include invalid placeholders in the output, as documented.
+				if ((size_t)len >= MaxSize - size) // The total size would exceed the limit.
+				{
+					size = MaxSize; // Throw MemoryError.
+					break;
+				}
+				size += len;
+			}
+			// Now that we're certain the specifier was valid, set things up for the next iteration.
+			last_param = param; // Consume the parameter.
+			lit = cp; // Consume the placeholder.
 		}
 		if (target)
 		{
@@ -1531,6 +1569,8 @@ BIF_DECL(BIF_Format)
 			return;
 		}
 		// Finished first pass (calculating required size).
+		if (size >= MaxSize) // We actually need _TSIZE(size + 1) bytes, but the calculation would wrap around.
+			_f_throw_oom; // MaxSize - 1 would pass the check but always fail to allocate.
 		if (!TokenSetResult(aResultToken, NULL, size))
 			return;
 		target = aResultToken.marker;

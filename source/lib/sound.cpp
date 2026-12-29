@@ -160,6 +160,17 @@ void SoundConvertComponent(LPTSTR aBuf, SoundComponentSearch &aSearch)
 }
 
 
+static bool PartHasName(IPart *aPart, LPCTSTR aName)
+{
+	LPWSTR name = nullptr;
+	if (FAILED(aPart->GetName(&name)) || !name)
+		return false;
+	bool same = !_wcsicmp(name, aName);
+	CoTaskMemFree(name);
+	return same;
+}
+
+
 bool SoundSetGet_FindComponent(IPart *aRoot, SoundComponentSearch &aSearch)
 {
 	HRESULT hr;
@@ -167,7 +178,6 @@ bool SoundSetGet_FindComponent(IPart *aRoot, SoundComponentSearch &aSearch)
 	IPart *part;
 	UINT part_count;
 	PartType part_type;
-	LPWSTR part_name;
 	
 	bool check_name = *aSearch.target_name;
 
@@ -192,7 +202,7 @@ bool SoundSetGet_FindComponent(IPart *aRoot, SoundComponentSearch &aSearch)
 			if (part_type == Connector)
 			{
 				if (   part_count == 1 // Ignore Connectors with no Subunits of their own.
-					&& (!check_name || (SUCCEEDED(part->GetName(&part_name)) && !_wcsicmp(part_name, aSearch.target_name)))   )
+					&& (!check_name || PartHasName(part, aSearch.target_name))   )
 				{
 					if (++aSearch.count == aSearch.target_instance)
 					{
@@ -282,7 +292,7 @@ bool SoundSetGet_FindComponent(IMMDevice *aDevice, SoundComponentSearch &aSearch
 		topo->Release();
 	}
 
-	return aSearch.count == aSearch.target_instance;
+	return aSearch.count && aSearch.count == aSearch.target_instance; // Index 0 (as in "Name:0") never matches.
 }
 
 #pragma endregion
@@ -435,7 +445,8 @@ BIF_DECL(BIF_Sound)
 		}
 		else if (search.target_control == SoundControlType::Name)
 		{
-			aResultToken.Return(search.name);
+			if (search.name) // Null if IPart::GetName failed.
+				aResultToken.Return(search.name);
 		}
 		else if (!search.control)
 		{

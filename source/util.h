@@ -326,6 +326,8 @@ inline size_t trim(LPTSTR aStr, size_t aLength = -1)
 	// v1.0.25: rtrim() always returns the new length of the string.
 }
 
+bool GetFullPath(LPCTSTR aPath, LPTSTR aBuf, DWORD aBufSize);
+
 inline size_t strip_trailing_backslash(LPTSTR aPath)
 // Removes any backslash (if there is one).
 // Returns length of the new string to allow some callers to avoid another strlen() call.
