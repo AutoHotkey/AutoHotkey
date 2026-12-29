@@ -1516,7 +1516,9 @@ BIF_DECL(BIF_Format)
 				// Skip valid format specifier options.
 				for (cp = cp_spec; *cp && _tcschr(_T("-+0 #"), *cp); ++cp); // flags
 				for ( ; *cp >= '0' && *cp <= '9'; ++cp); // width
-				if (*cp == '.') do ++cp; while (*cp >= '0' && *cp <= '9'); // .precision
+				LPCTSTR precision = nullptr;
+				if (*cp == '.') // .precision
+					for (precision = ++cp; *cp >= '0' && *cp <= '9'; ++cp);
 				spec_len = int(cp - cp_spec);
 				// For now, size specifiers (h | l | ll | w | I | I32 | I64) are not supported.
 				if (!*cp) // Specifier runs to the end of the string: no closing brace, and the
@@ -1530,6 +1532,12 @@ BIF_DECL(BIF_Format)
 
 				if (_tcschr(_T("diouxX"), *cp))
 				{
+					// The version of _scwprintf in Windows SDK 10.0.26100.0 was found to corrupt the
+					// stack when it can't malloc(precision*4), as it falls back to an internal buffer
+					// but does not limit the number of characters it writes to the buffer.  Limiting
+					// it to 256 characters ensures the internal buffer is always sufficient.
+					if (precision && _tcstoul(precision, nullptr, 10) > 256)
+						continue; // Include invalid placeholders in the output, as documented.
 					spec[spec_len++] = 'I';
 					spec[spec_len++] = '6';
 					spec[spec_len++] = '4';
