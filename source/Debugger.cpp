@@ -264,10 +264,7 @@ int Debugger::PreExecLine(Line *aLine)
 	{
 		if (bp->temporary)
 		{
-			Line *line = aLine, *prev;
-			while ((prev = line->mPrevLine) && prev->mLineNumber == line->mLineNumber && prev->mFileIndex == line->mFileIndex)
-				line = prev;
-			SetBreakpointForLineGroup(line, nullptr);
+			SetBreakpointForLineGroup(bp->line, nullptr);
 			DeleteBreakpoint(bp);
 		}
 		return Break();
@@ -986,6 +983,7 @@ DEBUGGER_COMMAND(Debugger::breakpoint_update)
 						return DEBUGGER_E_BREAKPOINT_INVALID;
 					SetBreakpointForLineGroup(bp->line, nullptr);
 					SetBreakpointForLineGroup(new_line, bp);
+					bp->line = new_line;
 				}
 			}
 

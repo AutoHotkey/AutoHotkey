@@ -638,11 +638,19 @@ LPCTSTR Script::GetSearchPath(SearchPathForType aFor)
 	SetCurrentDirectory(module_dir);
 
 	// Ensure a consistent result if A_LineFile is used.
+	auto prev_file_index = mCurrFileIndex;
+	auto prev_line_number = mCombinedLineNumber;
 	mCurrFileIndex = mSearchPathFileIndex;
 	mCombinedLineNumber = 0;
 
 	LPTSTR deref_path;
-	if (!DerefInclude(deref_path, path_spec))
+	auto deref_result = DerefInclude(deref_path, path_spec);
+
+	// Restore these for error-reporting and for searching the directory of the current file.
+	mCurrFileIndex = prev_file_index;
+	mCombinedLineNumber = prev_line_number;
+
+	if (!deref_result)
 		return _T("");
 
 	cp = buf;

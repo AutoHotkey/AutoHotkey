@@ -638,6 +638,7 @@ void VariantToToken(VARIANT &aVar, ResultToken &aToken, bool aRetainVar = true)
 			VariantClear(&aVar);
 		break;
 	case VT_I4:
+	case VT_INT:
 		aToken.symbol = SYM_INTEGER;
 		aToken.value_int64 = aVar.lVal;
 		break;
@@ -714,6 +715,7 @@ void VariantToToken(VARIANT &aVar, ResultToken &aToken, bool aRetainVar = true)
 	case VT_UI2:
 	case VT_UI4:
 	case VT_UI8:
+	case VT_UINT:
 	{
 		VARIANT var {};
 		VariantChangeType(&var, &aVar, 0, VT_I8);

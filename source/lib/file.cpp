@@ -225,6 +225,7 @@ bif_impl FResult FileRead(StrArg aFilespec, optl<StrArg> aOptions, ResultToken &
 	{
 		g->LastError = GetLastError();
 		CloseHandle(hfile);
+		aResultToken.SetValue(_T(""), 0);
 		return OK; // Indicate success (a zero-length file results in an empty string).
 	}
 
@@ -297,6 +298,8 @@ bif_impl FResult FileRead(StrArg aFilespec, optl<StrArg> aOptions, ResultToken &
 						free(output_buf);
 						return FR_E_OUTOFMEM; // As for files larger than 4 GB above.
 					}
+					if (!length) // The file contains only a BOM.
+						aResultToken.SetValue(_T(""), 0);
 					int wlen = MultiByteToWideChar(codepage, 0, text, length, NULL, 0);
 					if (!wlen && length) // The conversion failed (if length == 0, the file contains only a BOM).
 						result = FALSE;
