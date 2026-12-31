@@ -2334,6 +2334,8 @@ Object::StructInfo *Object::CloseStructInfo()
 	size_t offset = struct_size;
 	for (auto tprop = si.first_field; tprop; tprop = tprop->next_field)
 	{
+		if (kind == StructKind::Union)
+			offset = 0;
 		auto proto = tprop->class_object->ClassGetPrototype();
 		auto &psi = *proto->CloseStructInfo();
 		if (!psi.IsValidPropertyType())
@@ -4580,7 +4582,9 @@ void Object::CreateRootPrototypes()
 		}},
 		{_T("Module"), &ScriptModule::sPrototype, no_ctor, ScriptModule::sMembers},
 		{_T("PropRef"), &PropRef::sPrototype, {PropRef_Call, 3, 3}, PropRef::sMembers},
-		{_T("Struct"), &sStructPrototype, NewStruct, sStructMembers},
+		{_T("Struct"), &sStructPrototype, NewStruct, sStructMembers, {
+			{_T("Union"), &sUnionPrototype}
+		}},
 		{_T("VarRef"), &sVarRefPrototype, no_ctor, VarRef::sMembers}
 	});
 
@@ -4634,6 +4638,15 @@ void Object::CreateRootPrototypes()
 		si.object_size = sizeof(Object);
 	}
 
+	sUnionClass = (Object*)g_script.FindGlobalVar(_T("Union"), 5)->Object();
+	sUnionPrototype->mFlags |= StructInfoClosed;
+	{
+		auto &si = *(StructInfo*)(sUnionPrototype + 1);
+		si.ctor = NewObject<Object>;
+		si.object_size = sizeof(Object);
+		si.kind = StructKind::Union;
+	}
+
 	LPTSTR const type_names[]{ _T("Float32"), _T("Float64"), _T("Int16"), _T("Int32"), _T("Int64"), _T("Int8"), _T("IntPtr"), _T("UInt16"), _T("UInt32"), _T("UInt8") };
 	MdType const type_codes[]{ MdType::Float32, MdType::Float64, MdType::Int16, MdType::Int32, MdType::Int64, MdType::Int8, MdType::IntPtr, MdType::UInt16, MdType::UInt32, MdType::UInt8 };
 	UCHAR const type_dllcall[]{ DLL_ARG_FLOAT, DLL_ARG_DOUBLE, DLL_ARG_SHORT, DLL_ARG_INT, DLL_ARG_INT64, DLL_ARG_CHAR, Exp32or64(DLL_ARG_INT,DLL_ARG_INT64), DLL_ARG_SHORT, DLL_ARG_INT, DLL_ARG_CHAR};
@@ -4677,12 +4690,12 @@ Object *Func::sPrototype;
 Object *Object::sPrototype;
 
 Object *Object::sClassPrototype;
-Object *Object::sStructPrototype, *Object::sPtrPrototype, *Object::sCArrayPrototype;
+Object *Object::sStructPrototype, *Object::sPtrPrototype, *Object::sCArrayPrototype, *Object::sUnionPrototype;
 Object *Array::sPrototype;
 Object *Map::sPrototype;
 
 Object *Object::sClass;
-Object *Object::sStructClass, *Object::sPtrClass, *Object::sCArrayClass;
+Object *Object::sStructClass, *Object::sPtrClass, *Object::sCArrayClass, *Object::sUnionClass;
 Object *Object::sPrimitiveClass[(int)MdType::LastSupportedPropertyType];
 
 Object *Closure::sPrototype;
@@ -4735,7 +4748,7 @@ Object *Object::ValueBase(ExprTokenType &aValue)
 
 
 
-void Object::DefineClass(name_t aName, Object *aClass, bool aIsStructPtrClass)
+void Object::DefineClass(name_t aName, Object *aClass, bool aIsAlreadyConstructed)
 {
 	auto prop = DefineProperty(aName);
 
@@ -4743,7 +4756,7 @@ void Object::DefineClass(name_t aName, Object *aClass, bool aIsStructPtrClass)
 
 	auto info = SimpleHeap::Alloc<NestedClassInfo>();
 	info->class_object = aClass;
-	info->constructed = aIsStructPtrClass;
+	info->constructed = aIsAlreadyConstructed;
 	aClass->AddRef();
 
 	auto get = new BuiltInFunc { _T(""), Class_GetNestedClass, 1, 1, false, info };

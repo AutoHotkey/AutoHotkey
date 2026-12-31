@@ -347,6 +347,7 @@ protected:
 		None,
 		Invalid,
 		Struct,
+		Union,
 		Number,
 		Ptr,
 		Array
@@ -598,7 +599,7 @@ public:
 	FResult DefineTypedProperty(name_t aName, Object *aClass, UCHAR aPack, ExprTokenType &aOffset, bool aEnumerable = true);
 	static bool IsValidStructPack(__int64 aPack);
 	bool DefineMethod(name_t aName, IObject *aFunc);
-	void DefineClass(name_t aName, Object *aClass, bool aIsStructPtrClass = false);
+	void DefineClass(name_t aName, Object *aClass, bool aIsAlreadyConstructed = false);
 	
 	static void CreatePtrClass(ResultToken &aResultToken, ExprTokenType &aToClass);
 	static Object *CreatePtrClass(Object *sc, Object *sp, StructInfo *spsi);
@@ -655,7 +656,7 @@ public:
 	static IObject *sObjectCall;
 	
 	static ObjectMember sStructMembers[], sPtrMembers[], sCArrayMembers[];
-	static Object *sStructClass, *sStructPrototype, *sPtrClass, *sPtrPrototype, *sCArrayClass, *sCArrayPrototype;
+	static Object *sStructClass, *sStructPrototype, *sPtrClass, *sPtrPrototype, *sCArrayClass, *sCArrayPrototype, *sUnionClass, *sUnionPrototype;
 	static Object *sPrimitiveClass[(int)MdType::LastSupportedPropertyType];
 
 	static void CreateRootPrototypes();
