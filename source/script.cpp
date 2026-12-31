@@ -57,7 +57,7 @@ FuncEntry g_BIF[] =
 	BIF1(ComObjValue, 1, 1),
 #endif
 	BIF1(Cos, 1, 1),
-	BIF1(DefineProp, 3, 3),
+	BIF1(DefineProp, 1, 3),
 #ifdef ENABLE_DLLCALL
 	BIFn(DllCall, 1, NA, BIF_DllCall),
 #endif
@@ -326,7 +326,7 @@ Script::Script()
 	, mFirstTimer(NULL), mLastTimer(NULL), mTimerEnabledCount(0), mTimerCount(0)
 	, mFirstMenu(NULL), mLastMenu(NULL), mMenuCount(0)
 	, mNextLineIsFunctionBody(false)
-	, mClassObjectCount(0), mClassProperty(NULL), mClassPropertyDef(NULL)
+	, mClassObjectCount(0), mClassProperty(NULL)
 	, mCurrFileIndex(0), mCombinedLineNumber(0)
 	, mFileSpec(_T("")), mFileDir(_T("")), mFileName(_T("")), mOurEXE(_T("")), mOurEXEDir(_T("")), mMainWindowTitle(_T(""))
 	, mScriptName(NULL)
@@ -1642,20 +1642,34 @@ bool Script::IsFunctionDefinition(LPTSTR aBuf, LPTSTR aNextBuf)
 
 
 
-inline LPTSTR IsClassDefinition(LPTSTR aBuf, bool &aStruct)
+bool Script::TryParseClassIntro(LPTSTR aBuf, ClassKeyword &aKeyword, LPTSTR &aClassName)
 {
-	if (aStruct = !_tcsnicmp(aBuf, _T("Struct"), 6) && IS_SPACE_OR_TAB(aBuf[6]))
-		aBuf += 7;
-	else if (!_tcsnicmp(aBuf, _T("Class"), 5) && IS_SPACE_OR_TAB(aBuf[5]))
+	if (!_tcsnicmp(aBuf, _T("Class"), 5) && IS_SPACE_OR_TAB(aBuf[5]))
+	{
+		aKeyword = ClassKeyword::Class;
 		aBuf += 6;
+	}
+	else if (!_tcsnicmp(aBuf, _T("Struct"), 6) && (IS_SPACE_OR_TAB(aBuf[6]) || aBuf[6] == '{'))
+	{
+		aKeyword = ClassKeyword::Struct;
+		aBuf += 7;
+	}
+	else if (!_tcsnicmp(aBuf, _T("Union"), 5) && (IS_SPACE_OR_TAB(aBuf[5]) || aBuf[5] == '{'))
+	{
+		aKeyword = ClassKeyword::Union;
+		aBuf += 6;
+	}
 	else
-		return NULL;
+		return false;
+
 	LPTSTR class_name = omit_leading_whitespace(aBuf);
-	if (_tcschr(EXPR_ALL_SYMBOLS, *class_name))
-		// It's probably something like "Class := GetClass()".
-		return NULL;
-	// Validation of the name is left up to the caller, for simplicity.
-	return class_name;
+	
+	bool has_name = IS_IDENTIFIER_CHAR(*class_name);
+	if (!has_name && *class_name && !(*class_name == '{' && !class_name[1]))
+		return false;
+
+	aClassName = has_name ? class_name : nullptr;
+	return true;
 }
 
 
@@ -2346,17 +2360,20 @@ process_completed_line:
 				{
 					// Close this property definition.
 					mClassProperty = NULL;
-					if (mClassPropertyDef)
-					{
-						free(mClassPropertyDef);
-						mClassPropertyDef = NULL;
-					}
+					free(mClassPropertyDef);
+					mClassPropertyDef = NULL;
 				}
 				else if (mClassStructUnion)
 				{
-					mClassStructUnion = false;
-					free(mClassTypedPropSuffix);
-					mClassTypedPropSuffix = nullptr;
+					--mClassStructUnion;
+					// DefineProp(__struct254.Prototype,,{Type:__struct255})
+					// DefineProp(this.Prototype,,{Type:__struct1})
+					TCHAR sbuf[54];
+					sntprintf(sbuf, _countof(sbuf), _T("DefineProp(%s%.0hhu.Prototype,,{Type:__struct%hhu})")
+						, mClassStructUnion ? _T("__struct") : _T("this")
+						, mClassStructUnion, mClassStructUnion + 1);
+					if (!DefineClassVarInit(sbuf, true, mClassObject[mClassObjectCount - 1], ACT_EXPRESSION))
+						return FAIL;
 				}
 				else
 				{
@@ -2451,18 +2468,42 @@ process_completed_line:
 		}
 
 		// Handle this first so that GetLineContExpr() doesn't need to detect it for OTB exclusion:
-		bool is_struct_class;
-		if (LPTSTR class_name = IsClassDefinition(buf, is_struct_class))
+		LPTSTR class_name;
+		ClassKeyword class_keyword;
+		if (TryParseClassIntro(buf, class_keyword, class_name))
 		{
 			if (ClassHasOpenBrace(buf, buf_length, next_buf, next_buf_length))
 			{
+				if (class_name ? mClassStructUnion : class_keyword == ClassKeyword::Class || !mClassObjectCount
+					|| mClassStructUnion + 1 == 0)
+					return ScriptError(_T("Unexpected reserved word."), buf);
 				if (g->CurrentFunc)
 					return ScriptError(_T("Functions cannot contain classes."), buf);
-				if (!DefineClass(class_name, is_struct_class))
-					return FAIL;
+				if (class_name)
+				{
+					if (!DefineClass(class_name, class_keyword))
+						return FAIL;
+				}
+				else // Anonymous struct/union.
+				{
+					++mClassStructUnion;
+					// Generating code from declarations minimizes code size and potentially runtime
+					// cost vs. alternative methods of executing the initializer expressions at the
+					// right time.  Reserving the name prefix "__struct" (locally within __Init) for
+					// this purpose avoids introducing any new functions/methods, which would need
+					// more careful consideration (because scripts will end up using them directly).
+					// DefineProp can't be chained because it would return the Prototype, and we need
+					// to pass the Class back to DefineProp.
+					TCHAR sbuf[27]; // __struct255:=Class(Struct)
+					sntprintf(sbuf, _countof(sbuf), _T("__struct%u:=Class(%s)")
+						, (UINT)mClassStructUnion
+						, class_keyword == ClassKeyword::Struct ? _T("Struct") : _T("Union"));
+					if (!DefineClassVarInit(sbuf, true, mClassObject[mClassObjectCount - 1], ACT_EXPRESSION))
+						return FAIL;
+				}
 				goto continue_main_loop;
 			}
-			else if (!is_struct_class)
+			else if (class_keyword == ClassKeyword::Class)
 				return ScriptError(ERR_MISSING_OPEN_BRACE, buf);
 		}
 
@@ -2488,16 +2529,7 @@ process_completed_line:
 					goto continue_main_loop;
 				}
 			}
-			if (mClassPropertyStatic || !mClassPropertyEmpty || mClassStructUnion
-				|| 0 != _tcsicmp(mClassPropertyDef, _T("union.Get()")))
-				return ScriptError(ERR_INVALID_LINE_IN_PROPERTY_DEF, buf);
-			// Reinterpret this as an anonymous union{}.
-			mClassStructUnion = true;
-			if (!(mClassProperty->Getter() || mClassProperty->Setter() || mClassProperty->Method()))
-				mClassObject[mClassObjectCount - 1]->ClassGetPrototype()->DeleteOwnProp(_T("union"));
-			mClassProperty = NULL;
-			free(mClassPropertyDef);
-			mClassPropertyDef = NULL;
+			return ScriptError(ERR_INVALID_LINE_IN_PROPERTY_DEF, buf);
 		}
 
 		if (mClassObjectCount && !g->CurrentFunc) // Inside a class definition (and not inside a method).
@@ -6282,18 +6314,26 @@ ResultType Script::DefineFunc(LPTSTR aBuf, bool aStatic, FuncDefType aIsInExpres
 
 
 
-ResultType Script::DefineClass(LPTSTR aBuf, bool aStruct)
+ResultType Script::DefineClass(LPTSTR aBuf, ClassKeyword aKeyword)
 {
 	if (mClassObjectCount == MAX_NESTED_CLASSES)
 		return ScriptError(_T("This class definition is nested too deep."), aBuf);
 
 	LPTSTR cp, class_name = aBuf, base_class_name = nullptr;
 	Object *outer_class;
-	Object *base_class = aStruct ? Object::sStructClass : Object::sClass;
-	Object *base_prototype = aStruct ? Object::sStructPrototype : Object::sPrototype;
+	Object *base_class;
+	Object *base_prototype;
 	bool base_is_known = true;
 	Var *class_var;
 	ExprTokenType token;
+
+	switch (aKeyword)
+	{
+	case ClassKeyword::Struct: base_class = Object::sStructClass; break;
+	case ClassKeyword::Union: base_class = Object::sUnionClass; break;
+	default: base_class = Object::sClass; break;
+	}
+	base_prototype = base_class->ClassGetPrototype();
 
 	for (cp = aBuf; *cp && !IS_SPACE_OR_TAB(*cp); ++cp);
 	size_t class_name_length = cp - aBuf;
@@ -6306,7 +6346,7 @@ ResultType Script::DefineClass(LPTSTR aBuf, bool aStruct)
 		base_class_name = omit_leading_whitespace(cp + 8);
 		if (!*base_class_name)
 			return ScriptError(_T("Missing class name."), cp);
-		base_is_known = ResolveBaseClass(base_class_name, aStruct, base_class, base_prototype);
+		base_is_known = ResolveBaseClass(base_class_name, aKeyword, base_class, base_prototype);
 	}
 
 	// Validate the name even if this is a nested definition, for consistency.
@@ -6364,7 +6404,7 @@ ResultType Script::DefineClass(LPTSTR aBuf, bool aStruct)
 		// but it could be a class defined below this point, or a class defined in a module
 		// which hasn't been imported yet or has been imported but hasn't been resolved.
 		auto urc = new UnresolvedBaseClass;
-		urc->is_struct = aStruct;
+		urc->keyword = aKeyword;
 		urc->subclass = class_object;
 		urc->subclass_proto = prototype;
 		urc->name = _tcsdup(base_class_name);
@@ -6614,20 +6654,12 @@ ResultType Script::DefineClassVars(LPTSTR aBuf, bool aStatic)
 					//    the current point in the script.
 					auto type_end_char = *type_name_end;
 					*type_name_end = '\0';
-					_sntprintf(type_buf, _countof(type_buf), _T("DefineProp(this.Prototype,'%s',{Type:%s,Pack:%i%s})")
-						, item, type_name, mClassStructPack[mClassObjectCount]
-						, mClassTypedPropSuffix ? mClassTypedPropSuffix : _T(""));
+					sntprintf(type_buf, _countof(type_buf), _T("DefineProp(%s%.0u.Prototype,'%s',{Type:%s,Pack:%i})")
+						, mClassStructUnion ? _T("__struct") : _T("this"), (UINT)mClassStructUnion
+						, item, type_name, mClassStructPack[mClassObjectCount]);
 					if (!DefineClassVarInit(type_buf, true, class_object, ACT_EXPRESSION))
 						return FAIL;
 					*type_name_end = type_end_char;
-					if (mClassStructUnion && !mClassTypedPropSuffix)
-					{
-						size_t size = item_end - item + 11;
-						mClassTypedPropSuffix = tmalloc(size);
-						if (!mClassTypedPropSuffix)
-							return ScriptError(ERR_OUTOFMEM);
-						_sntprintf(mClassTypedPropSuffix, size, _T(",Offset:\"%s\""), item);
-					}
 				}
 				// Store the unset marker in prototype.%item% to allow duplicate declarations to be detected:
 				if (!prototype->SetOwnProp(item, unset_token))
@@ -6834,11 +6866,23 @@ Object *Script::FindClass(LPCTSTR aClassName, size_t aClassNameLength)
 }
 
 
-bool Script::ResolveBaseClass(LPCTSTR aClassName, bool aStruct, Object *&aClass, Object *&aProto)
+ClassKeyword Object::GetStructKeyword()
+{
+	auto &si = *GetStructInfo();
+	switch (si.kind)
+	{
+	case StructKind::None: return ClassKeyword::Class;
+	case StructKind::Union: return ClassKeyword::Union;
+	default: return ClassKeyword::Struct;
+	}
+}
+
+
+bool Script::ResolveBaseClass(LPCTSTR aClassName, ClassKeyword aKeyword, Object *&aClass, Object *&aProto)
 {
 	auto c = FindClass(aClassName);
 	auto p = c ? c->ClassGetPrototype() : nullptr;
-	if (p && aStruct == (p->IsDerivedFrom(Object::sStructPrototype) || p == Object::sStructPrototype))
+	if (p && p->GetStructKeyword() == aKeyword)
 	{
 		aClass = c;
 		aProto = p;
@@ -12780,7 +12824,7 @@ ResultType Script::PreparseVarRefs()
 		while (auto *unc = mCurrentModule->mUnresolvedBaseClass)
 		{
 			Object *proto, *cls;
-			if (!ResolveBaseClass(unc->name, unc->is_struct, cls, proto)
+			if (!ResolveBaseClass(unc->name, unc->keyword, cls, proto)
 				|| cls == unc->subclass || cls->IsDerivedFrom(unc->subclass))
 			{
 				mCurrFileIndex = unc->file_index;

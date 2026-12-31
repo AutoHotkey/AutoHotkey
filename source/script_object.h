@@ -266,15 +266,16 @@ struct TypedProperty
 {
 	MdType type = MdType::Void;
 	UCHAR pack = 0;
-	bool offset_by_tp = false;
+	bool anonymous = false;
 	Object *class_object = nullptr;
 	Object *pointed_proto = nullptr;
+	size_t data_offset = 0;
 	union {
-		size_t data_offset = 0;
-		TypedProperty *data_offset_tp;
+		size_t object_offset = 0;
+		TypedProperty *original_field;
 	};
-	size_t object_offset = 0;
 	TypedProperty *next_field = nullptr, *prev_field = nullptr;
+	LPTSTR name = nullptr;
 	~TypedProperty();
 };
 
@@ -339,7 +340,12 @@ protected:
 		name_t name;
 
 		FieldType() = delete;
-		~FieldType() { free(name); }
+		~FieldType()
+		{
+			if (symbol == SYM_TYPED_FIELD)
+				tprop->name = nullptr;
+			free(name);
+		}
 	};
 
 	enum class StructKind : UCHAR
@@ -595,6 +601,7 @@ public:
 	}
 	
 	Property *DefineProperty(name_t aName, bool aEnumerable = true);
+	TypedProperty *NewTypedProperty();
 	TypedProperty *DefineTypedProperty(name_t aName, bool aEnumerable = true);
 	FResult DefineTypedProperty(name_t aName, Object *aClass, UCHAR aPack, ExprTokenType &aOffset, bool aEnumerable = true);
 	static bool IsValidStructPack(__int64 aPack);
@@ -613,6 +620,7 @@ public:
 	bool GetStructArgInfo(DYNAPARM &aType, Object *&aPointedClass);
 	bool GetNumGetArgInfo(size_t &aSize, BOOL &aIsInt, BOOL &aIsSigned);
 	bool GetStructCallbackArgInfo(MdType &aType, Object *&aStructProto);
+	ClassKeyword GetStructKeyword();
 
 	bool CanSetBase(); // Can Base be changed for this Object?
 	bool CanSetBase(Object *aNewBase); // Is aNewBase a valid Base for this Object?

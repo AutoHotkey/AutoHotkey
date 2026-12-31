@@ -743,7 +743,7 @@ ObjectMember Object::sMembers[] =
 {
 	Object_Method1(__Ref, 1, 1),
 	Object_Method1(Clone, 0, 0),
-	Object_Method1(DefineProp, 2, 2),
+	Object_Method1(DefineProp, 0, 2),
 	Object_Method1(DeleteProp, 1, 1),
 	Object_Method1(GetOwnPropDesc, 1, 1),
 	Object_Method1(HasOwnProp, 1, 1),
@@ -2194,11 +2194,17 @@ TypedProperty *Object::DefineTypedProperty(name_t aName, bool aEnumerable)
 		field->Free();
 	else if (!(field = Insert(aName, insert_pos)))
 		return nullptr;
-	auto tprop = new TypedProperty();
-	// Add it to the new field.
 	field->symbol = SYM_TYPED_FIELD;
-	field->tprop = tprop;
+	field->tprop = NewTypedProperty();
+	field->tprop->name = field->name;
 	field->enumerable = aEnumerable;
+	return field->tprop;
+}
+
+TypedProperty *Object::NewTypedProperty()
+{
+	ASSERT(mFlags & ClassPrototype);
+	auto tprop = new TypedProperty();
 	// Add it to the Prototype's linked list of struct fields.
 	auto &si = *(StructInfo*)(this + 1);
 	if (si.first_field)
@@ -2219,29 +2225,56 @@ FResult Object::DefineTypedProperty(name_t aName, Object *aClass, UCHAR aPack, E
 	size_t offset = -1;
 	if (aOffset.symbol != SYM_INVALID)
 	{
-		if (aOffset.symbol == SYM_STRING)
-		{
-			auto f = FindField(aOffset.marker);
-			if (f && f->symbol == SYM_TYPED_FIELD)
-				offset = (size_t)(void*)f->tprop;
-		}
-		else if (aOffset.symbol == SYM_INTEGER && aOffset.value_int64 >= 0)
-		{
+		if (aOffset.symbol == SYM_INTEGER && aOffset.value_int64 >= 0)
 			offset = (size_t)aOffset.value_int64;
-		}
-		if (offset == -1)
+		else
 			return FR_E_ARGS;
 	}
 	if ((mFlags & (StructInfoClosed | ClassPrototype)) != ClassPrototype
 		|| ((StructInfo*)(this + 1))->kind == StructKind::Array) // An array's layout is its elements alone; it stays open only until the item type closes (afde2333).
 		return FR_E_FAILED;
+	if (!aName)
+	{
+		auto &psi = *((StructInfo*)(proto + 1));
+		// This is intended for an anonymous struct or union, not a Number, Array or Ptr.
+		// For simplicity, ensure there's no possibility of inherited fields.
+		if (!(proto->mBase == sStructPrototype || proto->mBase == sUnionPrototype)
+			|| psi.kind == StructKind::Number)
+			return FR_E_ARGS;
+		// To reserve some possibilities, verify there are no non-typed properties.
+		// We can't rely on the field count because typed properties can be deleted
+		// (while retaining the TypedProperty in the StructInfo).
+		for (index_t i = 0; i < proto->mFields.Length(); ++i)
+			if (proto->mFields[i].symbol != SYM_TYPED_FIELD && proto->mFields[i].enumerable)
+				return FR_E_ARGS;
+		TypedProperty *first = nullptr;
+		for (auto ap = psi.first_field; ap; ap = ap->next_field)
+		{
+			auto np = ap->name ? DefineTypedProperty(ap->name, aEnumerable) : NewTypedProperty();
+			if (!np)
+				return FR_E_OUTOFMEM;
+			if (!first)
+				first = np;
+			np->original_field = ap;
+			np->class_object = ap->class_object;
+			if (np->class_object)
+				np->class_object->AddRef();
+			np->data_offset = -1;
+			np->anonymous = true;
+		}
+		if (!first)
+			return FR_E_ARGS;
+		aClass->AddRef();
+		first->pointed_proto = aClass; // Overload it to hold the anonymous class.
+		first->data_offset = offset; // Offset for the anonymous struct, in addition to each original_field->data_offset.
+		return OK;
+	}
 	auto tprop = DefineTypedProperty(aName, aEnumerable);
 	if (!tprop)
 		return FR_E_OUTOFMEM;
 	aClass->AddRef();
 	tprop->class_object = aClass;
 	tprop->data_offset = offset;
-	tprop->offset_by_tp = aOffset.symbol == SYM_STRING;
 	tprop->pack = aPack;
 	return OK;
 }
@@ -2331,26 +2364,58 @@ Object::StructInfo *Object::CloseStructInfo()
 		si.kind = StructKind::Invalid;
 	}
 	
+	TypedProperty *union_end_field = nullptr;
 	size_t offset = struct_size;
 	for (auto tprop = si.first_field; tprop; tprop = tprop->next_field)
 	{
 		if (kind == StructKind::Union)
 			offset = 0;
+		if (auto anon = tprop->pointed_proto)
+		{
+			// This is the first field in a sequence originating from an anonymous struct/union.
+			// For the first field, pointed_proto initially holds the anonymous struct/union class.
+			ASSERT(tprop->anonymous && (anon->mFlags & ObjectIsClass));
+			// data_offset provides an offset for the entire anonymous struct, but each field
+			// (including tprop) can be offset by the original field definition in anon.
+			if (tprop->data_offset != -1)
+				offset = tprop->data_offset;
+			// Close the anonymous struct to calculate original_field offsets.
+			auto &osi = *anon->ClassGetPrototype()->CloseStructInfo();
+			if (!osi.IsValidPropertyType())
+			{
+				kind = StructKind::Invalid;
+				break;
+			}
+			tprop->pointed_proto = nullptr;
+			auto pf = tprop;
+			for (; pf && pf->anonymous && !pf->pointed_proto; pf = pf->next_field)
+			{
+				pf->data_offset = pf->original_field->data_offset + offset;
+				pf->object_offset = 0; // Reset the original_field union.
+				pf->anonymous = false; // To indicate normal union usage.
+			}
+			if (si.align < osi.align)
+				si.align = osi.align;
+			// The next field after a union must account for the overall size of the union,
+			// not just the offset and size of the union's last member (which might not be
+			// the largest).
+			if (pf && kind != StructKind::Union)
+				if (pf->data_offset == -1)
+					pf->data_offset = ((offset + osi.size) + si.align - 1) & ~(si.align - 1);
+			anon->Release(); // Now that we're finished using osi.
+		}
 		auto proto = tprop->class_object->ClassGetPrototype();
 		auto &psi = *proto->CloseStructInfo();
 		if (!psi.IsValidPropertyType())
 		{
 			kind = StructKind::Invalid;
-			struct_size = 0;
 			break;
 		}
 		if (psi.kind == StructKind::Number)
 		{
-			tprop->class_object->Release();
-			tprop->class_object = nullptr;
+			std::exchange(tprop->class_object, nullptr)->Release();
 			tprop->type = psi.native_type;
 		}
-		tprop->pointed_proto = nullptr;
 		if (tprop->class_object)
 		{
 			tprop->object_offset = si.object_size + si.nested_object_size;
@@ -2367,12 +2432,7 @@ Object::StructInfo *Object::CloseStructInfo()
 		if (align > si.align)
 			si.align = align;
 		ASSERT(align && ((align & (align - 1)) == 0)); // Must be a power of 2.
-		if (tprop->offset_by_tp)
-		{
-			tprop->data_offset = tprop->data_offset_tp->data_offset;
-			tprop->offset_by_tp = false;
-		}
-		else if (tprop->data_offset == -1)
+		if (tprop->data_offset == -1)
 			tprop->data_offset = (offset + align - 1) & ~(align - 1);
 		offset = tprop->data_offset + psi.size;
 		if (struct_size < offset) // Check each iteration in case of a subsequent explicit offset.
@@ -2470,9 +2530,7 @@ void Object::DefineProp(ResultToken &aResultToken, int aID, int aFlags, ExprToke
 {
 	if (!CanOwnProps())
 		_o_throw_type(_T("Object"), ExprTokenType(this));
-	auto name = ParamIndexToString(0, _f_number_buf);
-	if (!*name)
-		_o_throw_param(0 + aID);
+	auto name = ParamIndexIsOmitted(0) ? nullptr : ParamIndexToString(0, _f_number_buf);
 
 	static const LPTSTR sDescProps[]{ _T("Call"), _T("Get"), _T("Offset"), _T("Pack"), _T("Set"), _T("Type"), _T("Value") };
 	const auto ValueIndex = 6;
@@ -2488,6 +2546,8 @@ void Object::DefineProp(ResultToken &aResultToken, int aID, int aFlags, ExprToke
 
 	UINT mask = 0;
 	PropType kind = PropType::None;
+	if (ParamIndexIsOmitted(1))
+		_o_throw_value(aID ? ERR_PARAM3_REQUIRED : ERR_PARAM2_REQUIRED);
 	auto desc = dynamic_cast<Object *>(ParamIndexToObject(1));
 	if (desc)
 	{
@@ -2504,8 +2564,11 @@ void Object::DefineProp(ResultToken &aResultToken, int aID, int aFlags, ExprToke
 		else if (mask && (mask & ~DynamicValidMask) == 0)
 			kind = PropType::Dynamic;
 	}
-	if (kind == PropType::None) // Not a valid combination of descriptor properties.
-		_o_throw_value(aID ? ERR_PARAM3_INVALID : ERR_PARAM2_INVALID);
+	if (name ? !*name || kind == PropType::None : kind != PropType::Typed)
+	{
+		int n = (name && *name) ? 1 : 0;
+		return (void)aResultToken.ParamError(n + aID, aParamCount ? aParam[n] : nullptr);
+	}
 
 	ExprTokenType et;
 	bool enumerable = !desc->GetOwnProp(et, _T("Enumerable")) || TokenToBOOL(et);
@@ -2581,19 +2644,13 @@ void Object::GetOwnPropDesc(ResultToken &aResultToken, int aID, int aFlags, Expr
 			desc->SetOwnProp(_T("Type"), field->tprop->class_object);
 		else
 			desc->SetOwnProp(_T("Type"), sPrimitiveClass[(int)field->tprop->type-1]);
-		if (field->tprop->offset_by_tp)
+		auto offset = field->tprop->data_offset;
+		if (offset != -1 && field->tprop->anonymous)
 		{
-			// mFields is sorted by name, not definition order, so the referenced field can be on either side.
-			for (auto f = mFields.Value(), f_end = f + mFields.Length(); f < f_end; ++f)
-			{
-				if (f->symbol == SYM_TYPED_FIELD && f->tprop == field->tprop->data_offset_tp)
-				{
-					desc->SetOwnProp(_T("Offset"), f->name);
-					break;
-				}
-			}
+			auto offset2 = field->tprop->original_field->data_offset;
+			offset = offset2 == -1 ? -1 : offset + offset2;
 		}
-		else if (field->tprop->data_offset != -1)
+		if (offset != -1)
 			desc->SetOwnProp(_T("Offset"), field->tprop->data_offset);
 		if (field->tprop->pack)
 			desc->SetOwnProp(_T("Pack"), field->tprop->pack);

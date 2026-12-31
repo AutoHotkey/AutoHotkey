@@ -2121,7 +2121,7 @@ struct UnresolvedBaseClass
 	LPTSTR name;
 	LineNumberType line_number;
 	FileIndexType file_index;
-	bool is_struct;
+	ClassKeyword keyword;
 };
 
 
@@ -2199,7 +2199,6 @@ private:
 	int mClassObjectCount;
 	Object *mClassObject[MAX_NESTED_CLASSES]; // Class definition currently being parsed.
 	TCHAR mClassName[MAX_CLASS_NAME_LENGTH + 1]; // Only used during load-time.
-	LPTSTR mClassTypedPropSuffix = nullptr;
 	Property *mClassProperty;
 	LPTSTR mClassPropertyDef;
 
@@ -2211,7 +2210,7 @@ private:
 	LineNumberType mCombinedLineNumber; // In the case of a continuation section/line(s), this is always the top line.
 
 	bool mClassPropertyStatic, mClassPropertyEmpty;
-	bool mClassStructUnion = false;
+	UCHAR mClassStructUnion = 0;
 	UCHAR mClassStructPack[MAX_NESTED_CLASSES + 1] {0};
 
 	#define UPDATE_TIP_FIELD tcslcpy(mNIC.szTip, mTrayIconTip ? mTrayIconTip \
@@ -2389,14 +2388,15 @@ public:
 	Var *AddFuncVar(UserFunc *aFunc);
 	UserFunc *AddFuncToList(UserFunc *aFunc);
 
-	ResultType DefineClass(LPTSTR aBuf, bool aStruct);
+	bool TryParseClassIntro(LPTSTR aBuf, ClassKeyword &aKeyword, LPTSTR &aClassName);
+	ResultType DefineClass(LPTSTR aBuf, ClassKeyword aKeyword);
 	UserFunc *DefineClassInit(bool aStatic);
 	ResultType DefineClassVars(LPTSTR aBuf, bool aStatic);
 	ResultType DefineClassVarInit(LPTSTR aBuf, bool aStatic, Object *aObject, ActionTypeType aActionType = ACT_INVALID);
 	ResultType DefineClassProperty(LPTSTR aBuf, bool aStatic, bool &aBufHasBraceOrNotNeeded);
 	ResultType DefineClassPropertyXet(LPTSTR aBuf, LPTSTR aEnd);
 	Object *FindClass(LPCTSTR aClassName, size_t aClassNameLength = 0);
-	bool ResolveBaseClass(LPCTSTR aClassName, bool aStruct, Object *&aClass, Object *&aProto);
+	bool ResolveBaseClass(LPCTSTR aClassName, ClassKeyword aKeyword, Object *&aClass, Object *&aProto);
 
 	static SymbolType ConvertWordOperator(LPCTSTR aWord, size_t aLength);
 	static bool EndsWithOperator(LPTSTR aBuf, LPTSTR aBuf_marker);
