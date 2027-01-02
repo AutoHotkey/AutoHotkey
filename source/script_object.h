@@ -264,9 +264,12 @@ public:
 
 struct TypedProperty
 {
-	MdType type = MdType::Void;
-	UCHAR pack = 0;
-	bool anonymous = false;
+	struct {
+		MdType type = MdType::Void;
+		UCHAR pack = 0;
+		bool anonymous = false;
+		bool exclude_from_new_args = false;
+	};
 	Object *class_object = nullptr;
 	Object *pointed_proto = nullptr;
 	size_t data_offset = 0;
@@ -431,6 +434,7 @@ private:
 	
 	StructInfo *GetStructInfo();
 	StructInfo *CloseStructInfo();
+	bool PrototypeHasFields() { ASSERT(mFlags & ClassPrototype);  return ((StructInfo*)(this + 1))->last_field != nullptr; }
 
 protected:
 	ResultType GetProperty(ResultToken &aResultToken, int aFlags, name_t aName, ExprTokenType &aThisToken, ExprTokenType *aParam[], int aParamCount);
@@ -455,6 +459,7 @@ protected:
 	ResultType NestedNew(ResultToken &aResultToken, UINT_PTR aPtr, Object *aBase);
 	ResultType NestedSparseInit(ResultToken& aResultToken, TypedProperty& aProp, UINT_PTR aPtr);
 	ResultType CArrayNew(ResultToken &aResultToken, StructInfo *si);
+	void CArrayGetItemInfo(TypedProperty &aProp, size_t &aItemCount, size_t &aItemDataSize, size_t &aItemObjectSize);
 
 	static Object *Create(Object *aBase, StructInfo &si, UINT aFlags = DataIsSuffix);
 	static Object *Create(Object *aBase, StructInfo &si, UINT aFlags, size_t suffix);
@@ -701,6 +706,7 @@ public:
 
 	enum { M_Struct_Ptr, M_Struct_Size, M_CArray_Length };
 	void StructNew(ResultToken &aResultToken, int aID, int aFlags, ExprTokenType *aParam[], int aParamCount);
+	bool StructNewSub(ResultToken &aResultToken, Object *aProto, int &aIndex, ExprTokenType *aParam[], int aParamCount);
 	void StructGet(ResultToken &aResultToken, int aID, int aFlags, ExprTokenType *aParam[], int aParamCount);
 	void StructPtrInvoke(ResultToken &aResultToken, int aID, int aFlags, ExprTokenType *aParam[], int aParamCount);
 	void CArrayItem(ResultToken &aResultToken, int aID, int aFlags, ExprTokenType *aParam[], int aParamCount);

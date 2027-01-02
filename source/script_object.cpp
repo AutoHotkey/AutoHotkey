@@ -1120,13 +1120,31 @@ ResultType Object::SetTypedValue(ResultToken &aResultToken, int aFlags, TypedPro
 			if (result != OK)
 				return result;
 		}
-		mRefCount++; // Must be done at least when nested->mRefCount == 0 (and then reversed when nested->mRefCount reaches 0 again).
-		nested->mRefCount++; // Avoid calling Delete() when the __value setter returns.
+		// The pointer held by nested->mOuter must be a counted reference only while nested->mRefCount
+		// is non-zero.  Because references can be released in any order, it might be our responsibility
+		// to only increment or only decrement.  Leaving nested->mRefCount == 0 would cause Delete() to
+		// be called when the __value setter returns.
+		ASSERT(mRefCount > 0 && nested->mOuter == this);
+		if (++nested->mRefCount == 1)
+			++mRefCount;
 		auto param = &aValue;
 		auto result = nested->Invoke(aResultToken, IT_SET | IF_BYPASS_METAFUNC | IF_NO_NEW_PROPS, _T("__Value"), ExprTokenType(nested), &param, 1);
-		nested->mRefCount--;
-		mRefCount--;
+		ASSERT(nested->mRefCount > 0 && mRefCount > 1);
+		if (--nested->mRefCount == 0)
+			--mRefCount;
 		if (result != INVOKE_NOT_HANDLED)
+		{
+			if (aResultToken.symbol != SYM_MISSING)
+			{
+				// Setters shouldn't return a value, but might in cases like:
+				//   DefineProp(x,'__Value',{set: (this, value) => StrPut(...)})
+				// Mainly for reuse by Object::StructNew, ensure aResultToken is unset.
+				aResultToken.Free();
+				aResultToken.InitInvokeRetVal();
+			}
+			return result;
+		}
+		if (aFlags & EIF_UNSET_RETURN) // Direct callers use this to avoid Error().
 			return result;
 		return aResultToken.Error(_T("Assignment to struct is not supported."));
 	}
@@ -1203,18 +1221,82 @@ void Object::StructNew(ResultToken &aResultToken, int aID, int aFlags, ExprToken
 {
 	if (!aParamCount)
 		return;
-	auto &si = *mBase->GetStructInfo();
-	int i;
-	TypedProperty *tp;
-	for (i = 0, tp = si.last_field; tp; tp = tp->prev_field, ++i);
-	// Require aParamCount == field count to try to future-proof and limit risk.
-	// For instance, X(Y) intended as a "typecast" won't implicitly assign to a
-	// permissive field of type Struct.Ptr unless that's the only field.
-	if (i != aParamCount)
-		_o_throw(ERR_PARAM_COUNT_INVALID);
-	for (tp = si.last_field; tp; tp = tp->prev_field)
-		if (!SetTypedValue(aResultToken, 0, *tp, *aParam[--i]))
+	if (aParamCount == 1)
+	{
+		// SetTypedValue() takes care of invoking the __Value of a field within this struct,
+		// but this call allows structClass(value) where value could be assigned to a field
+		// of type structClass (including Struct.Ptr and custom structs).
+		auto result = Invoke(aResultToken, IT_SET | IF_BYPASS_METAFUNC | IF_NO_NEW_PROPS, _T("__Value"), ExprTokenType(this), aParam, aParamCount);
+		if (result != INVOKE_NOT_HANDLED)
 			return;
+	}
+	int index = 0;
+	StructNewSub(aResultToken, mBase, index, aParam, aParamCount);
+	if (index < aParamCount && !aResultToken.Exited())
+		_o_throw(ERR_TOO_MANY_PARAMS);
+}
+
+
+bool Object::StructNewSub(ResultToken &aResultToken, Object *aProto, int &aIndex, ExprTokenType *aParam[], int aParamCount)
+{
+	if (aProto->mBase->PrototypeHasFields())
+	{
+		if (!StructNewSub(aResultToken, aProto->mBase, aIndex, aParam, aParamCount))
+			return false;
+	}
+	auto &si = *(StructInfo*)(aProto + 1);
+	if (si.kind == StructKind::Array)
+	{
+		TypedProperty tp;
+		size_t item_count, item_data_size, item_object_size;
+		CArrayGetItemInfo(tp, item_count, item_data_size, item_object_size);
+		for (int i = 0; size_t(i) < si.item_count && aIndex < aParamCount; ++i)
+		{
+			if (aParam[aIndex]->symbol == SYM_MISSING && !tp.class_object)
+			{
+				++aIndex;
+				continue;
+			}
+			SetTypedValue(aResultToken, 0, tp, *aParam[aIndex++]);
+			if (aResultToken.Exited())
+				return false;
+			tp.data_offset += item_data_size;
+			tp.object_offset += item_object_size;
+		}
+		return true;
+	}
+	for (auto tp = si.first_field; tp; tp = tp->next_field) // For each of aProto's own fields.
+	{
+		if (tp->exclude_from_new_args)
+			continue;
+		if (aParam[aIndex]->symbol == SYM_MISSING && !tp->class_object)
+		{
+			++aIndex;
+			continue;
+		}
+		switch (SetTypedValue(aResultToken, EIF_UNSET_RETURN, *tp, *aParam[aIndex]))
+		{
+		case FAIL:
+		case EARLY_EXIT:
+			return false;
+		default:
+			if (++aIndex == aParamCount)
+				return false;
+			break;
+		case INVOKE_NOT_HANDLED: // Implies __Value was attempted on a nested object.
+			auto nested = (Object*)((char*)this + tp->object_offset);
+			ASSERT(mRefCount > 0 && nested->mOuter == this);
+			if (++nested->mRefCount == 1) // See SetTypedValue() for comments.
+				++mRefCount;
+			auto result = nested->StructNewSub(aResultToken, nested->mBase, aIndex, aParam, aParamCount);
+			ASSERT(nested->mRefCount > 0 && mRefCount > 1);
+			if (--nested->mRefCount == 0)
+				--mRefCount;
+			if (!result)
+				return false;
+		}
+	}
+	return true;
 }
 
 
@@ -1231,15 +1313,10 @@ void Object::StructGet(ResultToken &aResultToken, int aID, int aFlags, ExprToken
 }
 
 
-void Object::CArrayItem(ResultToken &aResultToken, int aID, int aFlags, ExprTokenType *aParam[], int aParamCount)
+void Object::CArrayGetItemInfo(TypedProperty &aProp, size_t &aItemCount, size_t &aItemDataSize, size_t &aItemObjectSize)
 {
 	auto si = mBase->GetStructInfo();
 	ASSERT(si->kind == StructKind::Array);
-	
-	auto index = ParamIndexToInt64(aParamCount - 1);
-	index += index < 0 ? si->item_count : -1;
-	if (index < 0 || (size_t)index >= si->item_count)
-		_o_throw(ERR_INVALID_INDEX, *aParam[aParamCount - 1], ErrorPrototype::Index);
 
 	Object *item_class = si->native_type == MdType::Void ? si->pointed_class : nullptr;
 	ASSERT(si->native_type != MdType::Void || item_class);
@@ -1255,17 +1332,39 @@ void Object::CArrayItem(ResultToken &aResultToken, int aID, int aFlags, ExprToke
 				pointed_proto = item_si->pointed_class->ClassGetPrototype();
 		}
 
-	size_t nested_size = item_si ? item_si->SizeWhenNested() : 0; // Private object size.
-	size_t item_size = si->size / si->item_count;  // Public struct size.
-	ASSERT(si->size == item_size * si->item_count);
+	aItemCount = si->item_count;
+	aItemObjectSize = item_si ? item_si->SizeWhenNested() : 0; // Private object size.
+	aItemDataSize = si->size / si->item_count;  // Public struct size.
+	ASSERT(si->size == aItemDataSize * si->item_count);
+	aProp.type = si->native_type;
+	aProp.class_object = item_class;
+	aProp.pointed_proto = pointed_proto;
+	aProp.object_offset = si->object_size;
 	// TODO: cache some of the above information in si->first_field ?
+	if (item_class)
+		item_class->AddRef();
+	if (pointed_proto)
+		pointed_proto->AddRef();
+}
 
-	TypedProperty tp{ si->native_type,0,0, item_class, pointed_proto, (size_t)index * item_size, si->object_size + (size_t)index * nested_size };
+
+void Object::CArrayItem(ResultToken &aResultToken, int aID, int aFlags, ExprTokenType *aParam[], int aParamCount)
+{
+	TypedProperty tp;
+	size_t item_count, item_data_size, item_object_size;
+	CArrayGetItemInfo(tp, item_count, item_data_size, item_object_size);
+
+	auto index = ParamIndexToInt64(aParamCount - 1);
+	index += index < 0 ? item_count : -1;
+	if (index < 0 || (size_t)index >= item_count)
+		_o_throw(ERR_INVALID_INDEX, *aParam[aParamCount - 1], ErrorPrototype::Index);
+
+	tp.data_offset = (size_t)index * item_data_size;
+	tp.object_offset += (size_t)index * item_object_size;
 	if (IS_INVOKE_GET)
 		GetTypedValue(aResultToken, 0, tp);
 	else
 		SetTypedValue(aResultToken, 0, tp, *aParam[0]);
-	tp.class_object = nullptr;
 }
 
 
@@ -2233,6 +2332,10 @@ FResult Object::DefineTypedProperty(name_t aName, Object *aClass, UCHAR aPack, E
 	if ((mFlags & (StructInfoClosed | ClassPrototype)) != ClassPrototype
 		|| ((StructInfo*)(this + 1))->kind == StructKind::Array) // An array's layout is its elements alone; it stays open only until the item type closes (afde2333).
 		return FR_E_FAILED;
+	// Struct.Prototype.__New(a*) should initialize only the first field or struct block
+	// in each union.  It's easier to detect the grouping here than in CloseStructInfo.
+	bool is_union = GetStructInfo()->kind == StructKind::Union;
+	bool exclude_from_new_args = is_union && ((StructInfo*)(this + 1))->first_field;
 	if (!aName)
 	{
 		auto &psi = *((StructInfo*)(proto + 1));
@@ -2261,6 +2364,7 @@ FResult Object::DefineTypedProperty(name_t aName, Object *aClass, UCHAR aPack, E
 				np->class_object->AddRef();
 			np->data_offset = -1;
 			np->anonymous = true;
+			np->exclude_from_new_args = exclude_from_new_args || ap->exclude_from_new_args;
 		}
 		if (!first)
 			return FR_E_ARGS;
@@ -2276,6 +2380,7 @@ FResult Object::DefineTypedProperty(name_t aName, Object *aClass, UCHAR aPack, E
 	tprop->class_object = aClass;
 	tprop->data_offset = offset;
 	tprop->pack = aPack;
+	tprop->exclude_from_new_args = exclude_from_new_args;
 	return OK;
 }
 
