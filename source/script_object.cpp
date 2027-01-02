@@ -1342,7 +1342,8 @@ void Object::CArrayGetItemInfo(TypedProperty &aProp, size_t &aItemCount, size_t 
 	aProp.object_offset = si->object_size;
 	// TODO: cache some of the above information in si->first_field ?
 	if (item_class)
-		item_class->AddRef();
+		if (++item_class->mRefCount == 1)
+			++item_class->mOuter->mRefCount;
 	if (pointed_proto)
 		pointed_proto->AddRef();
 }
